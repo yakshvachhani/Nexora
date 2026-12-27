@@ -1,0 +1,29 @@
+{
+  "success": true,
+  "data": {
+    "article_id": 123,
+    "title": "[DEMO] Central Bank Raises Policy Repo Rate by 25 Basis Points to Contain Inflation",
+    "topic": "interest_rates",
+    "verified_facts": [
+      "Fictional demo event: Policy repo rate increased by 25 basis points (0.25 percentage points).",
+      "For illustrative comparison, learners can evaluate an assumed ₹5,00,000 loan over 60 months at 8.50% vs 8.75% using the shared EMI calculator."
+    ],
+    "key_numbers": [
+      {"label": "Policy Change", "value": "+25 bps (+0.25 percentage points)"},
+      {"label": "Illustrative Loan Principal", "value": "₹5,00,000"},
+      {"label": "Illustrative Tenure", "value": "60 months"}
+    ],
+    "definitions": [
+      {"term": "Repo Rate", "definition": "The interest rate at which commercial banks borrow short-term funds from the RBI."}
+    ],
+    "source_urls": ["https://example.invalid/smartmoney-demo/article-123-repo-rate-25bps"],
+    "published_at": "2026-12-27T08:00:00Z",
+    "is_demo": true
+  },
+  "message": "Request successful",
+  "meta": {
+    "as_of": "2026-12-27T10:00:00Z",
+    "source": "smartmoney-member2-ai",
+    "is_demo": true
+  }
+}

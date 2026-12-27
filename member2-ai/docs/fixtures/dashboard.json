@@ -1,0 +1,37 @@
+{
+  "success": true,
+  "data": {
+    "briefing": {
+      "headline": "Today's SmartMoney Financial Briefing (Includes Demo Scenarios)",
+      "summary": "Key developments spanning interest rates, household inflation, currency moves, and investor safety.",
+      "highlights": [
+        "[DEMO] Central Bank Raises Policy Repo Rate by 25 Basis Points to Contain Inflation",
+        "[DEMO] Rising Crude Oil Pushes Retail Fuel & Household Transport Costs Higher"
+      ],
+      "is_demo": true
+    },
+    "trending_news": [
+      {
+        "id": 123,
+        "primary_topic": "interest_rates",
+        "title": "[DEMO] Central Bank Raises Policy Repo Rate by 25 Basis Points to Contain Inflation",
+        "is_demo": true
+      }
+    ],
+    "recommended_news": [
+      {
+        "id": 123,
+        "primary_topic": "interest_rates",
+        "title": "[DEMO] Central Bank Raises Policy Repo Rate by 25 Basis Points to Contain Inflation",
+        "is_demo": true
+      }
+    ]
+  },
+  "message": "Request successful",
+  "meta": {
+    "as_of": "2026-12-27T10:00:00Z",
+    "source": "smartmoney-member2-ai",
+    "is_demo": true,
+    "language": "en"
+  }
+}

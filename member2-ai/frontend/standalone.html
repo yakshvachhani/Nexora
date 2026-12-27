@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartMoney — Member 2 (AI & News Intelligence) Standalone Dev</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;600;700&family=Noto+Sans+Gujarati:wght@400;600;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    body { margin: 0; background: #F5F7F5; font-family: 'Inter', sans-serif; color: #152F2D; }
+    .dev-bar {
+      position: sticky; top: 0; z-index: 50;
+      background: #103D36; color: #FFFFFF;
+      padding: 10px 20px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+    }
+    .dev-bar button, .dev-bar select {
+      border-radius: 8px; border: 1px solid rgba(255,255,255,0.25);
+      background: rgba(255,255,255,0.12); color: #FFFFFF; padding: 6px 10px; font-size: 0.82rem; cursor: pointer;
+    }
+    .dev-bar option { color: #152F2D; }
+    .dev-toast {
+      position: fixed; bottom: 20px; right: 20px; background: #103D36; color: #BFF580;
+      padding: 10px 16px; border-radius: 10px; font-size: 0.85rem; z-index: 100; display: none;
+    }
+    .dev-float-chat {
+      position: fixed; bottom: 72px; right: 20px; width: 360px; max-width: calc(100vw - 32px);
+      z-index: 90; box-shadow: 0 12px 32px rgba(16,61,54,0.22); border-radius: 16px; display: none;
+    }
+    .dev-chat-fab {
+      position: fixed; bottom: 20px; right: 20px; background: #13765E; color: #fff;
+      border: none; border-radius: 999px; padding: 12px 16px; font-weight: 600; cursor: pointer; z-index: 95;
+    }
+  </style>
+</head>
+<body>
+  <header class="dev-bar">
+    <strong>SmartMoney • Member 2 Standalone Harness (Port 8001)</strong>
+    <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+      <button data-route="/news">/news</button>
+      <button data-route="/news/123">/news/123</button>
+      <button data-route="/impact/123">/impact/123</button>
+      <button data-route="/chat">/chat</button>
+      <button data-route="/scam-detector">/scam-detector</button>
+      <select id="dev-lang">
+        <option value="en">English (en)</option>
+        <option value="hi">हिन्दी (hi)</option>
+        <option value="gu">ગુજરાતી (gu)</option>
+      </select>
+    </div>
+  </header>
+
+  <main id="app-mount"></main>
+  <div id="floating-chat" class="dev-float-chat"></div>
+  <button id="chat-fab" class="dev-chat-fab">Ask SmartMoney</button>
+  <div id="dev-toast" class="dev-toast"></div>
+
+  <script type="module">
+    import { mount, unmount, mountChat } from './module.js';
+
+    const appMount = document.getElementById('app-mount');
+    const floatEl = document.getElementById('floating-chat');
+    const fabBtn = document.getElementById('chat-fab');
+    const langSel = document.getElementById('dev-lang');
+    const toastEl = document.getElementById('dev-toast');
+
+    let currentLang = 'en';
+    const langListeners = new Set();
+    let floatCleanup = null;
+
+    const context = {
+      user: { id: 1, name: 'Demo User', roles: ['user'], language: 'en' },
+      get language() { return currentLang; },
+      theme: 'light',
+      apiBase: {
+        core: 'http://localhost:8000/api/v1/core',
+        ai: `${window.location.origin}/api/v1/ai`,
+        market: 'http://localhost:8002/api/v1/market',
+        learning: 'http://localhost:8003/api/v1/learning',
+      },
+      navigate(path) {
+        if (!/^\/(news|impact|chat|scam-detector)/.test(path)) {
+          context.notify(`Cross-module route (handled by Member 1 shell): ${path}`, 'info');
+          return;
+        }
+        window.history.pushState({}, '', path);
+        remount();
+      },
+      notify(msg, type = 'info') {
+        toastEl.textContent = `[${type.toUpperCase()}] ${msg}`;
+        toastEl.style.display = 'block';
+        setTimeout(() => { toastEl.style.display = 'none'; }, 3200);
+      },
+      async apiFetch(url, options = {}) {
+        const res = await fetch(url, {
+          ...options,
+          headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok || body?.success === false) {
+          const err = new Error(body?.error?.message || `HTTP ${res.status}`);
+          err.status = res.status;
+          err.code = body?.error?.code || 'ERROR';
+          throw err;
+        }
+        return body;
+      },
+      openChat(payload = {}) {
+        floatEl.style.display = 'block';
+        if (floatCleanup) floatCleanup();
+        floatCleanup = mountChat(floatEl, context, payload);
+      },
+      onLanguageChange(cb) {
+        langListeners.add(cb);
+        return () => langListeners.delete(cb);
+      },
+    };
+
+    function remount() {
+      unmount();
+      mount(appMount, context);
+    }
+
+    document.querySelectorAll('[data-route]').forEach((btn) => {
+      btn.addEventListener('click', () => context.navigate(btn.dataset.route));
+    });
+
+    langSel.addEventListener('change', () => {
+      currentLang = langSel.value;
+      langListeners.forEach((cb) => cb(currentLang));
+    });
+
+    fabBtn.addEventListener('click', () => {
+      if (floatEl.style.display === 'block') {
+        floatEl.style.display = 'none';
+        if (floatCleanup) { floatCleanup(); floatCleanup = null; }
+      } else {
+        context.openChat({ type: 'article', id: 123 });
+      }
+    });
+
+    window.addEventListener('popstate', remount);
+
+    if (!window.location.pathname || window.location.pathname.endsWith('standalone.html')) {
+      window.history.replaceState({}, '', '/news');
+    }
+    remount();
+  </script>
+</body>
+</html>

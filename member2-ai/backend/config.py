@@ -1,0 +1,117 @@
+"""Configuration settings for SmartMoney Member 2 (AI & News Intelligence)."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+from typing import List
+from urllib.parse import quote_plus
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=str(BASE_DIR / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    app_env: str = "development"
+    service_name: str = "smartmoney-member2-ai"
+    host: str = "0.0.0.0"
+    port: int = 8001
+    log_level: str = "INFO"
+
+    cors_origins: str = (
+        "http://localhost:8000,http://127.0.0.1:8000,"
+        "http://localhost:8001,http://127.0.0.1:8001,"
+        "http://localhost:5500,http://127.0.0.1:5500"
+    )
+
+    # MySQL 8 defaults (shared database `smartmoney`, Member 2 owns `ai_*` tables)
+    mysql_host: str = "127.0.0.1"
+    mysql_port: int = 3306
+    mysql_user: str = "smartmoney_user"
+    mysql_password: str = ""
+    mysql_database: str = "smartmoney"
+    database_url: str = ""
+
+    # Shared inter-service bases
+    core_api_base: str = "http://localhost:8000/api/v1/core"
+    ai_api_base: str = "http://localhost:8001/api/v1/ai"
+    market_api_base: str = "http://localhost:8002/api/v1/market"
+    learning_api_base: str = "http://localhost:8003/api/v1/learning"
+
+    # Dev & Fallback toggles
+    demo_mode: bool = True
+    allow_demo_auth: bool = False
+    allow_cross_service_mocks: bool = True
+    demo_user_id: int = 1
+    demo_user_name: str = "Demo User"
+    demo_user_role: str = "user"
+    enable_admin_demo_role: bool = False
+
+    # AI Provider Gateway (server-side ONLY)
+    ai_provider: str = "gemini"
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.0-flash"
+    openai_api_key: str = ""
+    openai_model: str = "gpt-4o-mini"
+    ai_timeout_seconds: float = 12.0
+    ai_max_retries: int = 2
+    ai_max_input_chars: int = 6000
+    ai_rate_limit_per_minute: int = 30
+    ai_cache_ttl_seconds: int = 21600
+
+    # News Ingestion
+    news_ingest_enabled: bool = False
+    news_ingest_interval_minutes: int = 60
+    news_http_timeout_seconds: float = 10.0
+    gdelt_enabled: bool = True
+    rss_enabled: bool = True
+
+    @property
+    def cors_origin_list(self) -> List[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def effective_database_url(self) -> str:
+        if self.database_url.strip():
+            return self.database_url.strip()
+        if self.mysql_password:
+            pwd = quote_plus(self.mysql_password)
+            return (
+                f"mysql+pymysql://{self.mysql_user}:{pwd}"
+                f"@{self.mysql_host}:{self.mysql_port}/{self.mysql_database}"
+                "?charset=utf8mb4"
+            )
+        # Safe local fallback for standalone dev if MySQL credentials are unset
+        if self.app_env.lower() in {"development", "test"} and self.demo_mode:
+            sqlite_path = BASE_DIR / "member2_local_dev.sqlite3"
+            return f"sqlite:///{sqlite_path.as_posix()}"
+        pwd = quote_plus(self.mysql_password)
+        return (
+            f"mysql+pymysql://{self.mysql_user}:{pwd}"
+            f"@{self.mysql_host}:{self.mysql_port}/{self.mysql_database}"
+            "?charset=utf8mb4"
+        )
+
+    @property
+    def is_sqlite(self) -> bool:
+        return self.effective_database_url.startswith("sqlite")
+
+    @property
+    def has_gemini_key(self) -> bool:
+        return bool(self.gemini_api_key.strip())
+
+    @property
+    def has_openai_key(self) -> bool:
+        return bool(self.openai_api_key.strip())
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()
