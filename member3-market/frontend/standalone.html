@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartMoney — Market Intelligence (Standalone Dev Harness)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;600;700&family=Noto+Sans+Gujarati:wght@400;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./module.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <style>
+    /* Minimal standalone harness styles (NOT imported by Member 1) */
+    body {
+      margin: 0;
+      background: #F5F7F5;
+      font-family: "Inter", system-ui, sans-serif;
+      color: #152F2D;
+    }
+    .dev-shell-bar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      height: 64px;
+      background: #103D36;
+      color: #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 24px;
+      box-shadow: 0 2px 10px rgba(16, 61, 54, 0.18);
+    }
+    .dev-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: "Plus Jakarta Sans", sans-serif;
+      font-weight: 800;
+      font-size: 16px;
+    }
+    .dev-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 4px;
+      background: #BFF580;
+    }
+    .dev-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12.5px;
+    }
+    .dev-controls select {
+      background: #185147;
+      color: #FFFFFF;
+      border: 1px solid #2A7063;
+      border-radius: 8px;
+      padding: 5px 8px;
+      font-size: 12px;
+    }
+    .dev-main {
+      padding: 24px;
+      max-width: 1440px;
+      margin: 0 auto;
+    }
+    .dev-toast-wrap {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 20000;
+    }
+    .dev-toast {
+      padding: 10px 16px;
+      border-radius: 10px;
+      color: #FFFFFF;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.18);
+    }
+    .dev-toast-info { background: #103D36; }
+    .dev-toast-success { background: #15803D; }
+    .dev-toast-warning { background: #D97706; }
+    .dev-toast-error { background: #DC2626; }
+  </style>
+</head>
+<body>
+  <header class="dev-shell-bar">
+    <div class="dev-brand">
+      <span class="dev-dot"></span>
+      <span>SmartMoney</span>
+      <span style="font-size:11px;font-weight:600;background:#1A554A;color:#BFF580;padding:2px 8px;border-radius:999px">Member 3 Standalone Harness</span>
+    </div>
+    <div class="dev-controls">
+      <label>User:
+        <select id="dev-user">
+          <option value="demo-user-token">Demo User (id=1)</option>
+          <option value="demo-user-2-token">Demo Investor 2 (id=2)</option>
+          <option value="demo-admin-token">Demo Staff Admin (id=99)</option>
+        </select>
+      </label>
+      <label>Lang:
+        <select id="dev-lang">
+          <option value="en">English (en)</option>
+          <option value="hi">हिन्दी (hi)</option>
+          <option value="gu">ગુજરાતી (gu)</option>
+        </select>
+      </label>
+    </div>
+  </header>
+
+  <main class="dev-main" id="app-mount"></main>
+  <div class="dev-toast-wrap" id="toast-wrap"></div>
+
+  <script type="module">
+    import { mount, unmount } from "./module.js";
+
+    const mountEl = document.getElementById("app-mount");
+    const toastWrap = document.getElementById("toast-wrap");
+    const langSel = document.getElementById("dev-lang");
+    const userSel = document.getElementById("dev-user");
+
+    let currentLang = "en";
+    const langListeners = new Set();
+
+    function notify(message, type = "info") {
+      const el = document.createElement("div");
+      el.className = `dev-toast dev-toast-${type}`;
+      el.textContent = message;
+      toastWrap.appendChild(el);
+      setTimeout(() => el.remove(), 3500);
+    }
+
+    // Read initial route from hash or default to /markets (keeps static server path clean)
+    const initialPath = window.location.hash ? window.location.hash.slice(1) : "/markets";
+    if (!window.location.pathname.startsWith("/markets") &&
+        !window.location.pathname.startsWith("/stocks/") &&
+        window.location.pathname !== "/market-detective" &&
+        window.location.pathname !== "/watchlist" &&
+        window.location.pathname !== "/portfolio" &&
+        window.location.pathname !== "/calendar") {
+      window.history.replaceState({}, "", initialPath);
+    }
+
+    const origin = window.location.origin;
+    const context = {
+      user: { id: 1, name: "Demo User", language: "en", roles: ["user"] },
+      language: currentLang,
+      theme: "light",
+      apiBase: {
+        core: "http://localhost:8000/api/v1/core",
+        ai: "http://localhost:8001/api/v1/ai",
+        market: `${origin}/api/v1/market`,
+        learning: "http://localhost:8003/api/v1/learning",
+      },
+      navigate(path) {
+        window.history.pushState({}, "", path);
+        boot();
+      },
+      notify,
+      async apiFetch(url, options = {}) {
+        const headers = new Headers(options.headers || {});
+        headers.set("Authorization", `Bearer ${userSel.value}`);
+        if (options.body && !headers.has("Content-Type")) {
+          headers.set("Content-Type", "application/json");
+        }
+        const resp = await fetch(url, { ...options, headers });
+        const json = await resp.json().catch(() => null);
+        if (!resp.ok || (json && json.success === false)) {
+          const err = new Error(json?.error?.message || `HTTP ${resp.status}`);
+          err.status = resp.status;
+          err.code = json?.error?.code || "API_ERROR";
+          throw err;
+        }
+        return json;
+      },
+      openChat(payload) {
+        notify(`openChat triggered with context: ${JSON.stringify(payload)}`, "info");
+      },
+      onLanguageChange(cb) {
+        langListeners.add(cb);
+        return () => langListeners.delete(cb);
+      },
+    };
+
+    function boot() {
+      unmount();
+      context.language = currentLang;
+      mount(mountEl, context);
+    }
+
+    langSel.addEventListener("change", () => {
+      currentLang = langSel.value;
+      context.language = currentLang;
+      langListeners.forEach((cb) => cb(currentLang));
+    });
+    userSel.addEventListener("change", () => {
+      notify(`Switched demo token: ${userSel.options[userSel.selectedIndex].text}`, "info");
+      boot();
+    });
+    window.addEventListener("popstate", boot);
+
+    boot();
+  </script>
+</body>
+</html>
