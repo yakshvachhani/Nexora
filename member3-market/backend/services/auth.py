@@ -11,9 +11,15 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 import httpx
-from fastapi import Header
+from fastapi import Depends, Header, Request
 
 from backend.config import get_settings
+from backend.services.supabase_auth import (
+    SupabaseAuthError,
+    SupabaseIdentity,
+    extract_bearer_token,
+    verify_supabase_jwt,
+)
 from backend.utils.envelopes import MarketAPIError
 
 
@@ -24,6 +30,9 @@ class AuthenticatedUser:
     roles: list[str] = field(default_factory=list)
     language: str = "en"
     is_demo_auth: bool = False
+    auth_uid: Optional[str] = None
+    email: Optional[str] = None
+    auth_provider: str = "core"
 
     def has_role(self, *allowed: str) -> bool:
         norm = {r.lower() for r in self.roles}
@@ -94,19 +103,51 @@ async def _verify_with_core(token: str) -> AuthenticatedUser:
     )
 
 
+def _identity_to_auth_user(identity: SupabaseIdentity) -> AuthenticatedUser:
+    return AuthenticatedUser(
+        id=identity.user_id,
+        name=identity.name,
+        roles=identity.roles,
+        language=identity.language,
+        is_demo_auth=False,
+        auth_uid=identity.auth_uid,
+        email=identity.email,
+        auth_provider="supabase",
+    )
+
+
 async def get_current_user(
+    request: Request,
     authorization: Optional[str] = Header(default=None),
     x_demo_user: Optional[str] = Header(default=None, alias="X-Demo-User"),
 ) -> AuthenticatedUser:
     """FastAPI dependency returning verified AuthenticatedUser or raising 401/503."""
     settings = get_settings()
-    token: Optional[str] = None
-    if authorization and authorization.lower().startswith("bearer "):
-        token = authorization[7:].strip()
+    token = extract_bearer_token(authorization)
 
     if token:
         if settings.demo_auth_enabled and not settings.is_production and token in DEMO_USERS:
             return DEMO_USERS[token]
+        jwks_url = settings.effective_supabase_jwks_url
+        if jwks_url:
+            cached_err = getattr(request.state, "supabase_auth_error", None)
+            if isinstance(cached_err, SupabaseAuthError):
+                raise MarketAPIError(cached_err.code, cached_err.message, status_code=cached_err.status_code)
+            cached_ident = getattr(request.state, "supabase_identity", None)
+            if isinstance(cached_ident, SupabaseIdentity):
+                return _identity_to_auth_user(cached_ident)
+            try:
+                identity = verify_supabase_jwt(
+                    token,
+                    jwks_url=jwks_url,
+                    audience=settings.supabase_jwt_audience,
+                    issuer=settings.effective_supabase_issuer,
+                    cache_ttl_seconds=settings.supabase_jwks_cache_ttl_seconds,
+                    default_role="user",
+                )
+                return _identity_to_auth_user(identity)
+            except SupabaseAuthError as exc:
+                raise MarketAPIError(exc.code, exc.message, status_code=exc.status_code) from exc
         return await _verify_with_core(token)
 
     # Explicit dev-only demo identity header (never enabled in production)
@@ -126,6 +167,7 @@ async def get_current_user(
 
 
 async def get_optional_user(
+    request: Request,
     authorization: Optional[str] = Header(default=None),
     x_demo_user: Optional[str] = Header(default=None, alias="X-Demo-User"),
 ) -> Optional[AuthenticatedUser]:
@@ -133,16 +175,14 @@ async def get_optional_user(
     if not authorization and not x_demo_user:
         return None
     try:
-        return await get_current_user(authorization=authorization, x_demo_user=x_demo_user)
+        return await get_current_user(request=request, authorization=authorization, x_demo_user=x_demo_user)
     except MarketAPIError:
         return None
 
 
 async def require_staff_user(
-    authorization: Optional[str] = Header(default=None),
-    x_demo_user: Optional[str] = Header(default=None, alias="X-Demo-User"),
+    user: AuthenticatedUser = Depends(get_current_user),
 ) -> AuthenticatedUser:
-    user = await get_current_user(authorization=authorization, x_demo_user=x_demo_user)
     if not user.has_role("admin", "staff"):
         raise MarketAPIError(
             "FORBIDDEN",

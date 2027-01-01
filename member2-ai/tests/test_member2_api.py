@@ -22,6 +22,8 @@ os.environ["DEMO_MODE"] = "true"
 os.environ["ALLOW_DEMO_AUTH"] = "true"
 os.environ["ALLOW_CROSS_SERVICE_MOCKS"] = "true"
 os.environ["DATABASE_URL"] = f"sqlite:///{(ROOT / 'tests' / '_test_member2.sqlite3').as_posix()}"
+os.environ["SUPABASE_URL"] = ""
+os.environ["SUPABASE_JWKS_URL"] = ""
 
 from backend.config import get_settings  # noqa: E402
 

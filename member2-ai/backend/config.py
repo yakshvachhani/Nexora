@@ -12,6 +12,16 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
+def normalize_database_url(url: str) -> str:
+    """Normalize Postgres scheme variants to SQLAlchemy's psycopg v3 driver."""
+    raw = (url or "").strip()
+    if raw.startswith("postgres://"):
+        return "postgresql+psycopg://" + raw[len("postgres://"):]
+    if raw.startswith("postgresql://"):
+        return "postgresql+psycopg://" + raw[len("postgresql://"):]
+    return raw
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=str(BASE_DIR / ".env"),
@@ -31,13 +41,25 @@ class Settings(BaseSettings):
         "http://localhost:5500,http://127.0.0.1:5500"
     )
 
-    # MySQL 8 defaults (shared database `smartmoney`, Member 2 owns `ai_*` tables)
+    # Database defaults (Supabase PostgreSQL via DATABASE_URL, MySQL 8, or SQLite dev fallback)
     mysql_host: str = "127.0.0.1"
     mysql_port: int = 3306
     mysql_user: str = "smartmoney_user"
     mysql_password: str = ""
     mysql_database: str = "smartmoney"
     database_url: str = ""
+    db_pool_size: int = 5
+    db_max_overflow: int = 10
+    db_pool_recycle: int = 300
+
+    # Supabase Auth & Project configuration (secret key strictly backend-side)
+    supabase_url: str = ""
+    supabase_publishable_key: str = ""
+    supabase_secret_key: str = ""
+    supabase_jwks_url: str = ""
+    supabase_jwt_audience: str = "authenticated"
+    supabase_jwt_issuer: str = ""
+    supabase_jwks_cache_ttl_seconds: int = 3600
 
     # Shared inter-service bases
     core_api_base: str = "http://localhost:8000/api/v1/core"
@@ -80,7 +102,7 @@ class Settings(BaseSettings):
     @property
     def effective_database_url(self) -> str:
         if self.database_url.strip():
-            return self.database_url.strip()
+            return normalize_database_url(self.database_url)
         if self.mysql_password:
             pwd = quote_plus(self.mysql_password)
             return (
@@ -102,6 +124,26 @@ class Settings(BaseSettings):
     @property
     def is_sqlite(self) -> bool:
         return self.effective_database_url.startswith("sqlite")
+
+    @property
+    def is_postgres(self) -> bool:
+        return self.effective_database_url.startswith("postgresql")
+
+    @property
+    def effective_supabase_jwks_url(self) -> str:
+        if self.supabase_jwks_url.strip():
+            return self.supabase_jwks_url.strip()
+        if self.supabase_url.strip():
+            return f"{self.supabase_url.strip().rstrip('/')}/auth/v1/.well-known/jwks.json"
+        return ""
+
+    @property
+    def effective_supabase_issuer(self) -> str:
+        if self.supabase_jwt_issuer.strip():
+            return self.supabase_jwt_issuer.strip()
+        if self.supabase_url.strip():
+            return f"{self.supabase_url.strip().rstrip('/')}/auth/v1"
+        return ""
 
     @property
     def has_gemini_key(self) -> bool:

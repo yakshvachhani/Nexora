@@ -17,10 +17,13 @@ class VerifiedUser(BaseModel):
     roles: List[str] = Field(default_factory=lambda: ["user"])
     language: str = "en"
     is_demo_auth: bool = False
+    auth_uid: Optional[str] = None
+    email: Optional[str] = None
+    auth_provider: str = "core"
 
     @property
     def is_admin(self) -> bool:
-        return any(r.lower() in {"admin", "staff", "moderator"} for r in self.roles)
+        return any(r.lower() in {"admin", "staff", "moderator", "reviewer"} for r in self.roles)
 
 
 class UserProfile(BaseModel):

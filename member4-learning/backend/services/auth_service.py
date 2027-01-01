@@ -7,11 +7,17 @@ import httpx
 from fastapi import Depends, Header, HTTPException, Request
 
 from backend.config import Settings, get_settings
+from backend.services.supabase_auth import (
+    SupabaseAuthError,
+    SupabaseIdentity,
+    extract_bearer_token,
+    verify_supabase_jwt,
+)
 
 
 @dataclass
 class AuthenticatedUser:
-    """Verified user identity returned by Member 1 Core service."""
+    """Verified user identity returned by Supabase Auth or Member 1 Core service."""
 
     id: int
     name: str
@@ -19,6 +25,9 @@ class AuthenticatedUser:
     language: str = "en"
     raw_token: Optional[str] = None
     is_demo: bool = False
+    auth_uid: Optional[str] = None
+    email: Optional[str] = None
+    auth_provider: str = "core"
 
 
 def _extract_bearer(authorization: Optional[str]) -> Optional[str]:
@@ -79,13 +88,27 @@ async def verify_token_with_core(token: str, settings: Settings) -> Authenticate
     )
 
 
+def _identity_to_auth_user(identity: SupabaseIdentity, token: str) -> AuthenticatedUser:
+    return AuthenticatedUser(
+        id=identity.user_id,
+        name=identity.name,
+        roles=identity.roles,
+        language=identity.language,
+        raw_token=token,
+        is_demo=False,
+        auth_uid=identity.auth_uid,
+        email=identity.email,
+        auth_provider="supabase",
+    )
+
+
 async def get_current_user(
     request: Request,
     authorization: Optional[str] = Header(default=None),
     settings: Settings = Depends(get_settings),
 ) -> AuthenticatedUser:
     """FastAPI dependency enforcing verified authentication on protected routes."""
-    token = _extract_bearer(authorization)
+    token = extract_bearer_token(authorization)
 
     if settings.demo_auth_mode and (token is None or token == "demo-token"):
         demo_id_hdr = request.headers.get("X-Demo-User-Id")
@@ -103,6 +126,7 @@ async def get_current_user(
             language="en",
             raw_token=token or "demo-token",
             is_demo=True,
+            auth_provider="demo",
         )
 
     if not token:
@@ -113,6 +137,33 @@ async def get_current_user(
                 "message": "Missing Authorization Bearer token.",
             },
         )
+
+    jwks_url = settings.effective_supabase_jwks_url
+    if jwks_url:
+        cached_err = getattr(request.state, "supabase_auth_error", None)
+        if isinstance(cached_err, SupabaseAuthError):
+            raise HTTPException(
+                status_code=cached_err.status_code,
+                detail={"code": cached_err.code, "message": cached_err.message},
+            )
+        cached_ident = getattr(request.state, "supabase_identity", None)
+        if isinstance(cached_ident, SupabaseIdentity):
+            return _identity_to_auth_user(cached_ident, token)
+        try:
+            identity = verify_supabase_jwt(
+                token,
+                jwks_url=jwks_url,
+                audience=settings.supabase_jwt_audience,
+                issuer=settings.effective_supabase_issuer,
+                cache_ttl_seconds=settings.supabase_jwks_cache_ttl_seconds,
+                default_role="learner",
+            )
+            return _identity_to_auth_user(identity, token)
+        except SupabaseAuthError as exc:
+            raise HTTPException(
+                status_code=exc.status_code,
+                detail={"code": exc.code, "message": exc.message},
+            ) from exc
 
     return await verify_token_with_core(token, settings)
 
@@ -153,7 +204,7 @@ async def fetch_core_profile(
     user: Optional[AuthenticatedUser], settings: Settings
 ) -> Optional[Dict[str, Any]]:
     """Fetch shared user profile from Member 1 GET /api/v1/core/profile with safe fallback."""
-    if user is None or not user.raw_token or user.is_demo:
+    if user is None or not user.raw_token or user.is_demo or user.auth_provider == "supabase":
         return {
             "id": user.id if user else 1,
             "name": user.name if user else "Demo User",
@@ -165,7 +216,7 @@ async def fetch_core_profile(
             "interests": ["stocks", "banking", "personal_finance"],
             "loans": ["home"],
             "financial_goals": ["retirement"],
-            "demo_fallback": True,
+            "demo_fallback": True if (user is None or user.is_demo) else False,
         }
     url = f"{settings.core_api_base.rstrip('/')}/profile"
     try:

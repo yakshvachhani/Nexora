@@ -25,6 +25,12 @@ def health_check(db: Session = Depends(get_db), settings: Settings = Depends(get
             "service": settings.service_name,
             "port": settings.service_port,
             "database_connected": db_ok,
+            "database_driver": (
+                "sqlite-dev"
+                if settings.is_sqlite
+                else ("postgresql" if settings.is_postgres else "mysql")
+            ),
+            "supabase_auth_configured": bool(settings.effective_supabase_jwks_url),
         },
         message="Learning service healthy" if db_ok else "Database connectivity issue",
     )

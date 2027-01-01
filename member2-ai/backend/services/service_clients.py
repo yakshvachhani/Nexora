@@ -16,11 +16,17 @@ import logging
 from typing import Any, Dict, Optional
 
 import httpx
-from fastapi import Header
+from fastapi import Depends, Header, Request
 
 from backend.config import get_settings
 from backend.schemas.common import AppError
 from backend.schemas.ai_schemas import UserProfile, VerifiedUser
+from backend.services.supabase_auth import (
+    SupabaseAuthError,
+    SupabaseIdentity,
+    extract_bearer_token,
+    verify_supabase_jwt,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -34,8 +40,24 @@ def _extract_bearer(authorization: Optional[str]) -> Optional[str]:
     return None
 
 
-async def verify_user_with_core(authorization: Optional[str]) -> VerifiedUser:
-    """Validate Bearer token against Member 1 GET /api/v1/core/auth/me."""
+def _identity_to_verified_user(identity: SupabaseIdentity) -> VerifiedUser:
+    return VerifiedUser(
+        id=identity.user_id,
+        name=identity.name,
+        roles=identity.roles,
+        language=identity.language,
+        is_demo_auth=False,
+        auth_uid=identity.auth_uid,
+        email=identity.email,
+        auth_provider="supabase",
+    )
+
+
+async def verify_user_with_core(
+    authorization: Optional[str],
+    request: Optional[Request] = None,
+) -> VerifiedUser:
+    """Validate Bearer token via Supabase JWKS (when configured) or Member 1 Core."""
     settings = get_settings()
     token = _extract_bearer(authorization)
 
@@ -50,8 +72,45 @@ async def verify_user_with_core(authorization: Optional[str]) -> VerifiedUser:
                 roles=roles,
                 language="en",
                 is_demo_auth=True,
+                auth_provider="demo",
             )
         raise AppError("UNAUTHORIZED", "Authentication Bearer token is required.", 401)
+
+    if (
+        settings.allow_demo_auth
+        and settings.app_env.lower() in {"development", "test"}
+        and token == "demo-local-token"
+    ):
+        return VerifiedUser(
+            id=settings.demo_user_id,
+            name=settings.demo_user_name,
+            roles=[settings.demo_user_role] + (["admin"] if settings.enable_admin_demo_role else []),
+            language="en",
+            is_demo_auth=True,
+            auth_provider="demo",
+        )
+
+    jwks_url = settings.effective_supabase_jwks_url
+    if jwks_url:
+        if request is not None:
+            cached_err = getattr(request.state, "supabase_auth_error", None)
+            if isinstance(cached_err, SupabaseAuthError):
+                raise AppError(cached_err.code, cached_err.message, cached_err.status_code)
+            cached_ident = getattr(request.state, "supabase_identity", None)
+            if isinstance(cached_ident, SupabaseIdentity):
+                return _identity_to_verified_user(cached_ident)
+        try:
+            identity = verify_supabase_jwt(
+                token,
+                jwks_url=jwks_url,
+                audience=settings.supabase_jwt_audience,
+                issuer=settings.effective_supabase_issuer,
+                cache_ttl_seconds=settings.supabase_jwks_cache_ttl_seconds,
+                default_role="user",
+            )
+            return _identity_to_verified_user(identity)
+        except SupabaseAuthError as exc:
+            raise AppError(exc.code, exc.message, exc.status_code) from exc
 
     url = f"{settings.core_api_base.rstrip('/')}/auth/me"
     try:
@@ -70,39 +129,39 @@ async def verify_user_with_core(authorization: Optional[str]) -> VerifiedUser:
             roles=list(data.get("roles") or ["user"]),
             language=str(data.get("language") or "en"),
             is_demo_auth=False,
+            auth_provider="core",
         )
     except AppError:
         raise
     except Exception as exc:
         logger.warning("Core auth verification unavailable: %s", exc)
-        if settings.allow_demo_auth and settings.app_env.lower() in {"development", "test"} and token == "demo-local-token":
-            return VerifiedUser(
-                id=settings.demo_user_id,
-                name=settings.demo_user_name,
-                roles=[settings.demo_user_role] + (["admin"] if settings.enable_admin_demo_role else []),
-                language="en",
-                is_demo_auth=True,
-            )
         raise AppError("AUTH_SERVICE_UNAVAILABLE", "Unable to verify authentication with Core service.", 503)
 
 
-async def get_current_user(authorization: Optional[str] = Header(default=None)) -> VerifiedUser:
-    return await verify_user_with_core(authorization)
+async def get_current_user(
+    request: Request,
+    authorization: Optional[str] = Header(default=None),
+) -> VerifiedUser:
+    return await verify_user_with_core(authorization, request=request)
 
 
-async def get_optional_user(authorization: Optional[str] = Header(default=None)) -> Optional[VerifiedUser]:
-    token = _extract_bearer(authorization)
+async def get_optional_user(
+    request: Request,
+    authorization: Optional[str] = Header(default=None),
+) -> Optional[VerifiedUser]:
+    token = extract_bearer_token(authorization)
     settings = get_settings()
     if not token and not (settings.allow_demo_auth and settings.app_env.lower() in {"development", "test"}):
         return None
     try:
-        return await verify_user_with_core(authorization)
+        return await verify_user_with_core(authorization, request=request)
     except AppError:
         return None
 
 
-async def require_admin_user(authorization: Optional[str] = Header(default=None)) -> VerifiedUser:
-    user = await verify_user_with_core(authorization)
+async def require_admin_user(
+    user: VerifiedUser = Depends(get_current_user),
+) -> VerifiedUser:
     if not user.is_admin:
         raise AppError("FORBIDDEN", "Staff or administrator privileges are required.", 403)
     return user
@@ -115,7 +174,7 @@ async def fetch_user_profile(authorization: Optional[str], fallback_user: Verifi
     """
     settings = get_settings()
     token = _extract_bearer(authorization)
-    if token and not fallback_user.is_demo_auth:
+    if token and not fallback_user.is_demo_auth and fallback_user.auth_provider == "core":
         url = f"{settings.core_api_base.rstrip('/')}/profile"
         try:
             async with httpx.AsyncClient(timeout=5.0) as client:

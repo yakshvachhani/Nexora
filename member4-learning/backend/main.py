@@ -10,7 +10,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend.config import get_settings
-from backend.database import SessionLocal, init_db
+from backend.database import SessionLocal, init_db, sync_postgres_sequences
 from backend.routes import (
     admin,
     calculators,
@@ -22,6 +22,7 @@ from backend.routes import (
     score,
     simulator,
 )
+from backend.services.supabase_auth import SupabaseAuthMiddleware
 from backend.utils.response import error_response
 from database.seed_data import seed_all
 
@@ -36,6 +37,7 @@ async def lifespan(_app: FastAPI):
     init_db()
     with SessionLocal() as db:
         seed_all(db)
+    sync_postgres_sequences()
     yield
 
 
@@ -45,6 +47,13 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(
+    SupabaseAuthMiddleware,
+    settings_getter=get_settings,
+    default_role="learner",
+    demo_tokens={"demo-token"},
+    is_demo_enabled=lambda s: s.demo_auth_mode,
+)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,

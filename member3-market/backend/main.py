@@ -10,8 +10,10 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend.config import get_settings
-from backend.database import Base, SessionLocal, engine
+from backend.database import Base, SessionLocal, engine, sync_postgres_sequences
 from backend.routes import admin, calendar, detective, market, portfolio, watchlist
+from backend.services.auth import DEMO_USERS
+from backend.services.supabase_auth import SupabaseAuthMiddleware
 from backend.utils.envelopes import ok, register_exception_handlers
 from backend.utils.formatting import iso_utc, utc_now
 from backend.utils.seed import seed_market_database
@@ -24,10 +26,12 @@ async def lifespan(_app: FastAPI):
     settings = get_settings()
     import backend.models  # noqa: F401 — ensure all 20 market_* models are registered
     Base.metadata.create_all(bind=engine)
+    sync_postgres_sequences(engine)
     if settings.auto_seed_on_startup:
         db = SessionLocal()
         try:
             seed_market_database(db)
+            sync_postgres_sequences(engine)
         finally:
             db.close()
     yield
@@ -42,6 +46,13 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
+    app.add_middleware(
+        SupabaseAuthMiddleware,
+        settings_getter=get_settings,
+        default_role="user",
+        demo_tokens=set(DEMO_USERS.keys()),
+        is_demo_enabled=lambda s: s.demo_auth_enabled and not s.is_production,
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
@@ -68,6 +79,12 @@ def create_app() -> FastAPI:
                 "status": "healthy",
                 "version": "1.0.0",
                 "provider_mode": settings.market_data_provider,
+                "database_driver": (
+                    "sqlite-dev"
+                    if settings.is_sqlite
+                    else ("postgresql" if settings.is_postgres else "mysql")
+                ),
+                "supabase_auth_configured": bool(settings.effective_supabase_jwks_url),
                 "timestamp": iso_utc(utc_now()),
             },
             "Market Intelligence service is healthy",

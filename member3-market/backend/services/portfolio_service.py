@@ -56,7 +56,7 @@ def _stt_sell_rate() -> Decimal:
 
 def _lock_portfolio_stmt(user_id: int, dialect_name: str):
     stmt = select(MarketPortfolio).where(MarketPortfolio.user_id == user_id)
-    if dialect_name == "mysql":
+    if dialect_name in ("mysql", "postgresql"):
         stmt = stmt.with_for_update()
     return stmt
 

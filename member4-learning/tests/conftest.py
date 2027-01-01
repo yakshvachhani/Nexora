@@ -17,6 +17,8 @@ if str(ROOT_DIR) not in sys.path:
 
 os.environ["DATABASE_URL"] = "sqlite:///:memory:"
 os.environ["DEMO_AUTH_MODE"] = "false"
+os.environ["SUPABASE_URL"] = ""
+os.environ["SUPABASE_JWKS_URL"] = ""
 
 from backend.config import get_settings
 

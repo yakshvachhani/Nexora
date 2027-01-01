@@ -12,6 +12,16 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 MODULE_ROOT = Path(__file__).resolve().parent.parent
 
 
+def normalize_database_url(url: str) -> str:
+    """Normalize Postgres scheme variants to SQLAlchemy's psycopg v3 driver."""
+    raw = (url or "").strip()
+    if raw.startswith("postgres://"):
+        return "postgresql+psycopg://" + raw[len("postgres://"):]
+    if raw.startswith("postgresql://"):
+        return "postgresql+psycopg://" + raw[len("postgresql://"):]
+    return raw
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=str(MODULE_ROOT / ".env"),
@@ -27,10 +37,22 @@ class Settings(BaseSettings):
 
     # Defaults to a local SQLite dev database only if DATABASE_URL is not provided
     # so standalone offline startup works out of the box without mutating external DBs.
-    # For MySQL 8, set DATABASE_URL=mysql+pymysql://user:pass@localhost:3306/smartmoney?charset=utf8mb4
+    # For Supabase PostgreSQL, set DATABASE_URL=postgresql+psycopg://postgres.<ref>:<pwd>@...pooler.supabase.com:6543/postgres?sslmode=require
     database_url: str = Field(
         default=f"sqlite:///{(MODULE_ROOT / 'market_dev.sqlite3').as_posix()}"
     )
+    db_pool_size: int = 5
+    db_max_overflow: int = 10
+    db_pool_recycle: int = 300
+
+    # Supabase Auth & Project configuration (secret key strictly backend-side)
+    supabase_url: str = ""
+    supabase_publishable_key: str = ""
+    supabase_secret_key: str = ""
+    supabase_jwks_url: str = ""
+    supabase_jwt_audience: str = "authenticated"
+    supabase_jwt_issuer: str = ""
+    supabase_jwks_cache_ttl_seconds: int = 3600
 
     core_api_base: str = "http://localhost:8000/api/v1/core"
     ai_api_base: str = "http://localhost:8001/api/v1/ai"
@@ -63,8 +85,36 @@ class Settings(BaseSettings):
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
 
     @property
+    def effective_database_url(self) -> str:
+        return normalize_database_url(self.database_url)
+
+    @property
     def is_mysql(self) -> bool:
-        return self.database_url.startswith("mysql")
+        return self.effective_database_url.startswith("mysql")
+
+    @property
+    def is_postgres(self) -> bool:
+        return self.effective_database_url.startswith("postgresql")
+
+    @property
+    def is_sqlite(self) -> bool:
+        return self.effective_database_url.startswith("sqlite")
+
+    @property
+    def effective_supabase_jwks_url(self) -> str:
+        if self.supabase_jwks_url.strip():
+            return self.supabase_jwks_url.strip()
+        if self.supabase_url.strip():
+            return f"{self.supabase_url.strip().rstrip('/')}/auth/v1/.well-known/jwks.json"
+        return ""
+
+    @property
+    def effective_supabase_issuer(self) -> str:
+        if self.supabase_jwt_issuer.strip():
+            return self.supabase_jwt_issuer.strip()
+        if self.supabase_url.strip():
+            return f"{self.supabase_url.strip().rstrip('/')}/auth/v1"
+        return ""
 
     @property
     def is_production(self) -> bool:

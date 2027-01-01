@@ -23,6 +23,8 @@ os.environ["MARKET_DATA_PROVIDER"] = "offline"
 os.environ["AUTO_SEED_ON_STARTUP"] = "true"
 os.environ["AI_API_BASE"] = "http://127.0.0.1:59999/api/v1/ai"  # Guaranteed unreachable to test fallback
 os.environ["CORE_API_BASE"] = "http://127.0.0.1:59998/api/v1/core"
+os.environ["SUPABASE_URL"] = ""
+os.environ["SUPABASE_JWKS_URL"] = ""
 
 from backend.config import get_settings
 

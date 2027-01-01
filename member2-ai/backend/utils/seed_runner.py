@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
 
+from backend.database import sync_postgres_sequences
 from backend.models.ai_models import (
     Article,
     ArticleEntity,
@@ -133,5 +134,9 @@ def seed_demo_data(db: Session) -> dict:
         created["articles"] += 1
 
     db.commit()
+    try:
+        sync_postgres_sequences(db.get_bind())
+    except Exception as exc:
+        logger.debug("PostgreSQL sequence sync skipped/not needed: %s", exc)
     logger.info("Member 2 demo seeding complete: %s", created)
     return created

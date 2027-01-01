@@ -22,6 +22,7 @@ from backend.config import get_settings
 from backend.database import SessionLocal, init_db
 from backend.routes import admin, chat, explain, news, scam
 from backend.schemas.common import AppError, error_response, ok_response
+from backend.services.supabase_auth import SupabaseAuthMiddleware
 from backend.utils.seed_runner import seed_demo_data
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(name)s | %(message)s")
@@ -50,6 +51,13 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(
+    SupabaseAuthMiddleware,
+    settings_getter=get_settings,
+    default_role="user",
+    demo_tokens={"demo-local-token"},
+    is_demo_enabled=lambda s: s.allow_demo_auth and s.app_env.lower() in {"development", "test"},
+)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
@@ -90,7 +98,12 @@ def health_check():
             "status": "ok",
             "version": "1.0.0",
             "port": settings.port,
-            "database_driver": "sqlite-dev" if settings.is_sqlite else "mysql",
+            "database_driver": (
+                "sqlite-dev"
+                if settings.is_sqlite
+                else ("postgresql" if settings.is_postgres else "mysql")
+            ),
+            "supabase_auth_configured": bool(settings.effective_supabase_jwks_url),
             "ai_provider": settings.ai_provider,
             "ai_key_configured": settings.has_gemini_key or settings.has_openai_key,
             "demo_mode": settings.demo_mode,
