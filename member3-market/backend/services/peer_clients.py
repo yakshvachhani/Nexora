@@ -32,13 +32,13 @@ async def fetch_company_news(symbol: str, auth_header: Optional[str] = None) -> 
     url = f"{settings.ai_api_base.rstrip('/')}/news/company/{symbol}"
     headers = {"Authorization": auth_header} if auth_header else {}
     try:
-        async with httpx.AsyncClient(timeout=4.0) as client:
+        async with httpx.AsyncClient(timeout=8.0) as client:
             resp = await client.get(url, headers=headers)
         if resp.status_code == 200:
             body = resp.json()
             if body.get("success") and body.get("data") is not None:
                 data = body["data"]
-                articles = data if isinstance(data, list) else data.get("articles", [])
+                articles = data if isinstance(data, list) else (data.get("articles") or data.get("items") or [])
                 return {
                     "symbol": symbol,
                     "articles": articles,
@@ -162,7 +162,7 @@ async def request_ai_explanation(
 
     payload = {"language": language, "evidence": evidence}
     try:
-        async with httpx.AsyncClient(timeout=6.0) as client:
+        async with httpx.AsyncClient(timeout=10.0) as client:
             resp = await client.post(url, json=payload, headers=headers)
         if resp.status_code == 200:
             body = resp.json()

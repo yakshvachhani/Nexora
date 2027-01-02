@@ -116,7 +116,7 @@ def analyze_movement(
     bench_inst = market_repo.get_instrument_by_symbol(db, bench_sym)
     bench_ret = None
     if bench_inst:
-        bench_rows = market_repo.get_history(db, bench_inst.id, end_date=effective_date)
+        bench_rows = market_repo.get_history(db, bench_inst.id, end_date=effective_date, limit=5)
         bench_ret, _, _, _ = _daily_return_on_date(bench_rows, effective_date)
 
     # Sector benchmark comparison
@@ -125,7 +125,7 @@ def analyze_movement(
     if sector_sym:
         sec_inst = market_repo.get_instrument_by_symbol(db, sector_sym)
         if sec_inst:
-            sec_rows = market_repo.get_history(db, sec_inst.id, end_date=effective_date)
+            sec_rows = market_repo.get_history(db, sec_inst.id, end_date=effective_date, limit=5)
             sector_ret, _, _, _ = _daily_return_on_date(sec_rows, effective_date)
 
     rel_bench = round(stock_ret - bench_ret, 2) if (stock_ret is not None and bench_ret is not None) else None
@@ -151,7 +151,7 @@ def analyze_movement(
         m_inst = market_repo.get_instrument_by_symbol(db, m_sym)
         if not m_inst:
             continue
-        m_rows = market_repo.get_history(db, m_inst.id, end_date=effective_date)
+        m_rows = market_repo.get_history(db, m_inst.id, end_date=effective_date, limit=5)
         m_ret, m_close, _, _ = _daily_return_on_date(m_rows, effective_date)
         macro_context.append({
             "symbol": m_sym,

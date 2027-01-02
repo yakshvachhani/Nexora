@@ -30,7 +30,6 @@ export async function renderPortfolioView(root, env) {
     portfolio: null,
     history: null,
     journal: null,
-    feedback: null,
   };
 
   function newIdemKey(side, sym) {
@@ -254,29 +253,13 @@ export async function renderPortfolioView(root, env) {
             </div>
             <div>
               <div class="sm-market-label">Detected Patterns</div>
-              <ul style="margin:4px 0 0;padding-left:18px;font-size:12.5px">${(a.recurring_patterns || []).map((p) => `<li>${escapeHtml(p)}</li>`).join("")}</ul>
-            </div>
-          </div>
-
-          <div class="sm-market-ai-box">
-            <div class="sm-market-between" style="margin-bottom:8px">
-              <h3>Anonymized AI Coach</h3>
-              <button type="button" class="sm-market-btn sm-market-btn-primary sm-market-btn-sm" id="sm-jrn-ai-btn">${escapeHtml(t("get_ai_feedback"))}</button>
-            </div>
-            <div id="sm-jrn-ai-out" class="sm-market-small">
-              ${state.feedback ? renderFeedbackHtml(state.feedback) : "Only aggregate anonymized statistics are sent to Member 2. Raw journal notes and identity are never shared."}
+              ${(a.recurring_patterns || []).length
+                ? `<ul style="margin:4px 0 0;padding-left:18px;font-size:12.5px">${a.recurring_patterns.map((p) => `<li>${escapeHtml(p)}</li>`).join("")}</ul>`
+                : `<div class="sm-market-small" style="margin-top:4px">No recurring risk patterns detected yet.</div>`}
             </div>
           </div>
         </div>
       </section>
-    `;
-  }
-
-  function renderFeedbackHtml(fb) {
-    return `
-      <span class="sm-market-badge ${fb.provider_status === "live_ai" ? "sm-market-badge-pos" : "sm-market-badge-warn"}" style="margin-bottom:6px">${fb.provider_status === "live_ai" ? "Member 2 Live AI" : "Deterministic Feedback"}</span>
-      <p style="margin:6px 0;color:var(--smm-text)">${escapeHtml(fb.summary)}</p>
-      <ul style="margin:4px 0;padding-left:18px">${(fb.possible_factors || []).map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul>
     `;
   }
 
@@ -423,23 +406,6 @@ export async function renderPortfolioView(root, env) {
           await loadAll();
         } catch (err) {
           notify(err.message, "error");
-        }
-      });
-    }
-    const aiBtn = root.querySelector("#sm-jrn-ai-btn");
-    if (aiBtn) {
-      addListener(aiBtn, "click", async () => {
-        const out = root.querySelector("#sm-jrn-ai-out");
-        out.textContent = "Analyzing anonymized ledger statistics...";
-        try {
-          const res = await api.request("/portfolio/journal/feedback", {
-            method: "POST",
-            body: JSON.stringify({ language: language || "en" }),
-          });
-          state.feedback = res.data;
-          out.innerHTML = renderFeedbackHtml(res.data);
-        } catch (err) {
-          out.innerHTML = `<span class="sm-market-neg">${escapeHtml(err.message)}</span>`;
         }
       });
     }
