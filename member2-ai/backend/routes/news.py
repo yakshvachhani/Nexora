@@ -76,11 +76,14 @@ async def get_dashboard(
         profile, _ = await fetch_user_profile(authorization, user)
         interest_topics = {normalize_topic(t) for t in profile.interests}
         if interest_topics:
-            matched = (
-                approved_q.join(ArticleTopic)
+            topic_article_ids = (
+                db.query(ArticleTopic.article_id)
                 .filter(ArticleTopic.topic_slug.in_(interest_topics))
+                .subquery()
+            )
+            matched = (
+                approved_q.filter(Article.id.in_(db.query(topic_article_ids.c.article_id)))
                 .order_by(desc(Article.published_at))
-                .distinct()
                 .limit(4)
                 .all()
             )
@@ -171,7 +174,12 @@ def list_news(
         q = q.filter(Article.category_slug == category.strip())
     if topic and topic.strip():
         norm_t = normalize_topic(topic)
-        q = q.join(ArticleTopic).filter(ArticleTopic.topic_slug == norm_t).distinct()
+        topic_article_ids = (
+            db.query(ArticleTopic.article_id)
+            .filter(ArticleTopic.topic_slug == norm_t)
+            .subquery()
+        )
+        q = q.filter(Article.id.in_(db.query(topic_article_ids.c.article_id)))
     if source and source.strip():
         from backend.models.ai_models import NewsSource
 
@@ -220,18 +228,23 @@ def get_company_news(
     lang = normalize_language(language)
     clean = symbol.strip().lower()
     base = clean.replace(".ns", "")
-    articles = (
-        db.query(Article)
-        .join(ArticleEntity)
+    entity_article_ids = (
+        db.query(ArticleEntity.article_id)
         .filter(
-            Article.moderation_status == "approved",
             or_(
                 ArticleEntity.normalized_value == clean,
                 ArticleEntity.normalized_value.ilike(f"%{base}%"),
-            ),
+            )
+        )
+        .subquery()
+    )
+    articles = (
+        db.query(Article)
+        .filter(
+            Article.moderation_status == "approved",
+            Article.id.in_(db.query(entity_article_ids.c.article_id)),
         )
         .order_by(desc(Article.published_at))
-        .distinct()
         .limit(12)
         .all()
     )

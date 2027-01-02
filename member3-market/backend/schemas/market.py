@@ -5,7 +5,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any, Literal, Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 JournalReason = Literal[
@@ -100,11 +100,31 @@ class WatchlistItemCreateRequest(BaseModel):
     alert_below: Optional[Decimal] = Field(default=None, gt=0)
     notes: Optional[str] = Field(default=None, max_length=240)
 
+    @field_validator("symbol")
+    @classmethod
+    def _clean_symbol(cls, v: str) -> str:
+        s = v.strip().upper()
+        if not s:
+            raise ValueError("Symbol cannot be empty")
+        return s
+
+    @model_validator(mode="after")
+    def _validate_threshold_order(self) -> "WatchlistItemCreateRequest":
+        if self.alert_above is not None and self.alert_below is not None and self.alert_above <= self.alert_below:
+            raise ValueError("alert_above must be greater than alert_below")
+        return self
+
 
 class WatchlistItemUpdateRequest(BaseModel):
     alert_above: Optional[Decimal] = Field(default=None, gt=0)
     alert_below: Optional[Decimal] = Field(default=None, gt=0)
     notes: Optional[str] = Field(default=None, max_length=240)
+
+    @model_validator(mode="after")
+    def _validate_threshold_order(self) -> "WatchlistItemUpdateRequest":
+        if self.alert_above is not None and self.alert_below is not None and self.alert_above <= self.alert_below:
+            raise ValueError("alert_above must be greater than alert_below")
+        return self
 
 
 class ScreenerCreateRequest(BaseModel):

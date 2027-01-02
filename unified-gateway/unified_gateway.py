@@ -476,7 +476,7 @@ async def _proxy(request: Request, target_url: str) -> Response:
         if k.lower() not in {"host", "content-length", "connection"}
     }
     try:
-        async with httpx.AsyncClient(timeout=20.0) as client:
+        async with httpx.AsyncClient(timeout=60.0) as client:
             resp = await client.request(
                 method=request.method,
                 url=target_url,

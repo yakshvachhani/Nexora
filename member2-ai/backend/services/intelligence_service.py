@@ -644,7 +644,71 @@ async def explain_evidence_package(
 
     def _fallback() -> Dict[str, Any]:
         subject = str(evidence.get("symbol") or evidence.get("name") or evidence.get("market") or feature)
-        obs = []
+        obs: List[str] = []
+        factors: List[str] = []
+        uncertainties: List[str] = [
+            "Short-term market moves can reflect multiple overlapping drivers.",
+            "Generated using SmartMoney's offline template because no live AI provider key is active.",
+        ]
+        out_sources = list(sources)
+
+        if feature == "portfolio":
+            trade_count = evidence.get("trade_count")
+            journal_entries = evidence.get("total_journal_entries")
+            closed_count = evidence.get("closed_trades_count")
+            win_rate = evidence.get("closed_win_rate_pct")
+            avg_hold = evidence.get("avg_holding_days")
+            top_reason = evidence.get("top_reason_category")
+            fomo_count = evidence.get("fomo_or_social_count") or 0
+            max_conc = evidence.get("max_single_position_pct")
+            sectors_count = evidence.get("sectors_count")
+
+            if trade_count is not None:
+                obs.append(f"Analyzed {trade_count} virtual trade decision(s) ({journal_entries or trade_count} journal entries).")
+            if closed_count is not None:
+                wr_txt = f"{win_rate}%" if win_rate is not None else "N/A"
+                obs.append(f"Closed trades: {closed_count} (win rate: {wr_txt}, avg holding period: {avg_hold if avg_hold is not None else 'N/A'} days).")
+            if top_reason:
+                obs.append(f"Most frequent recorded decision reason: {str(top_reason).replace('_', ' ')}.")
+            if max_conc is not None:
+                obs.append(f"Largest single-stock concentration: {max_conc}% across {sectors_count or 0} sector(s).")
+
+            if closed_count == 0 or (trade_count or 0) == 0:
+                factors.append("Log more virtual trades and tag your reasoning beforehand to uncover meaningful behavioral patterns.")
+            if closed_count and win_rate is not None and win_rate < 50:
+                factors.append("Recent closed trades show a win rate below 50% — review entry timing, brokerage/STT fee impact, and exit discipline.")
+            if avg_hold is not None and avg_hold == 0 and closed_count:
+                factors.append("Average holding period is 0 days (same-day turnaround), where brokerage and STT fees can easily outweigh small price moves.")
+            if top_reason == "fundamentals":
+                factors.append("Most decisions are tagged fundamentals — pair that with a multi-week time horizon so short-term noise does not trigger early exits.")
+            if fomo_count > 0:
+                factors.append(f"{fomo_count} decision(s) were tagged FOMO or social media — a pre-trade checklist helps reduce impulse orders.")
+            if max_conc is not None and float(max_conc) > 35:
+                factors.append(f"Top position concentration ({max_conc}%) exceeds 35%, raising single-company volatility risk.")
+            if not factors:
+                factors.append("Keep recording decision reasons consistently and compare realized outcomes against your original thesis over time.")
+
+            if not out_sources:
+                out_sources = [{"name": "Aggregated Anonymized Paper Ledger Statistics", "type": "internal_aggregate"}]
+            uncertainties = [
+                "Educational behavioral feedback only — not investment advice or buy/sell guidance.",
+                "Generated using SmartMoney's offline coaching template because no live AI provider key is active.",
+            ]
+            summary_map = {
+                "en": "Anonymized behavioral review based strictly on your aggregate paper-trading statistics. No personal identity or private notes were shared.",
+                "hi": "आपकी समग्र पेपर-ट्रेडिंग सांख्यिकी पर आधारित गुमनाम शैक्षिक समीक्षा। कोई निजी नोट या पहचान साझा नहीं की गई।",
+                "gu": "તમારા એકત્રિત પેપર-ટ્રેડિંગ આંકડા પર આધારિત અનામી શૈક્ષણિક સમીક્ષા. કોઈ ખાનગી નોંધ કે ઓળખ શેર કરવામાં આવી નથી.",
+            }
+            return {
+                "summary": summary_map.get(lang, summary_map["en"]),
+                "observations": obs or ["No trade statistics were supplied yet."],
+                "possible_factors": factors,
+                "uncertainties": uncertainties,
+                "sources": out_sources,
+                "provider": "template",
+                "is_demo_fallback": True,
+            }
+
         if "change_pct" in evidence:
             obs.append(f"Supplied price change: {evidence['change_pct']}%")
         if "volume_ratio" in evidence:
@@ -659,11 +723,8 @@ async def explain_evidence_package(
             "possible_factors": [
                 "Cross-check verified exchange filings, macroeconomic releases, and sector trends supplied with the evidence package."
             ],
-            "uncertainties": [
-                "Short-term market moves can reflect multiple overlapping drivers.",
-                "Generated using SmartMoney's offline template because no live AI provider key is active.",
-            ],
-            "sources": sources,
+            "uncertainties": uncertainties,
+            "sources": out_sources,
             "provider": "template",
             "is_demo_fallback": True,
         }

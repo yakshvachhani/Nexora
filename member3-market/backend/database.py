@@ -25,6 +25,11 @@ def _postgres_connect_args(url: str) -> dict:
     if url.startswith("postgresql+psycopg://"):
         # Required for Supabase Supavisor transaction pooling (port 6543)
         args["prepare_threshold"] = None
+        args["connect_timeout"] = 10
+        args["keepalives"] = 1
+        args["keepalives_idle"] = 30
+        args["keepalives_interval"] = 10
+        args["keepalives_count"] = 3
     return args
 
 

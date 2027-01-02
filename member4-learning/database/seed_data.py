@@ -22,8 +22,30 @@ from database.content.lessons_seed import CATEGORIES_DATA, GU_PREFIX, HI_PREFIX,
 from database.content.quizzes_seed import ACHIEVEMENTS_DATA, DAILY_FACTS_DATA, QUESTIONS_DATA, QUIZZES_META
 
 
-def seed_all(db: Session) -> dict:
+def seed_all(db: Session, force: bool = False) -> dict:
     """Populate categories, courses, chapters, lessons, glossary, quizzes, achievements, and facts idempotently."""
+    if not force:
+        counts = {
+            "categories": db.scalar(select(func.count(LearnCourseCategory.id))) or 0,
+            "courses": db.scalar(select(func.count(LearnCourse.id))) or 0,
+            "lessons": db.scalar(select(func.count(LearnLesson.id))) or 0,
+            "glossary_terms": db.scalar(select(func.count(LearnGlossary.id))) or 0,
+            "quizzes": db.scalar(select(func.count(LearnQuiz.id))) or 0,
+            "questions": db.scalar(select(func.count(LearnQuestion.id))) or 0,
+            "daily_facts": db.scalar(select(func.count(LearnDailyFact.id))) or 0,
+            "achievements": db.scalar(select(func.count(LearnAchievement.id))) or 0,
+        }
+        if (
+            counts["categories"] >= len(CATEGORIES_DATA)
+            and counts["lessons"] >= len(LESSONS_DATA)
+            and counts["glossary_terms"] >= len(GLOSSARY_ENTRIES)
+            and counts["quizzes"] >= len(QUIZZES_META)
+            and counts["questions"] >= len(QUESTIONS_DATA)
+            and counts["daily_facts"] >= len(DAILY_FACTS_DATA)
+            and counts["achievements"] >= len(ACHIEVEMENTS_DATA)
+        ):
+            return {"skipped": 1, **counts}
+
     # 1. Categories & Courses (15 categories, 15 courses)
     cat_by_slug = {}
     course_by_cat_slug = {}

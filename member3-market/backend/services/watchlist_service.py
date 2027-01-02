@@ -177,6 +177,12 @@ def add_item(
     )
     if exists:
         raise MarketAPIError("ALREADY_IN_WATCHLIST", f"{inst.symbol} is already in '{wl.name}'.", status_code=409)
+    if alert_above is not None and alert_above <= 0:
+        raise MarketAPIError("INVALID_THRESHOLD", "Alert Above must be a positive target price in ₹ (> 0).", status_code=422)
+    if alert_below is not None and alert_below <= 0:
+        raise MarketAPIError("INVALID_THRESHOLD", "Alert Below must be a positive target price in ₹ (> 0).", status_code=422)
+    if alert_above is not None and alert_below is not None and alert_above <= alert_below:
+        raise MarketAPIError("INVALID_THRESHOLD", "Alert Above must be greater than Alert Below.", status_code=422)
     item = MarketWatchlistItem(
         watchlist_id=wl.id,
         instrument_id=inst.id,
@@ -211,6 +217,12 @@ def update_item(
     )
     if not item:
         raise MarketAPIError("ITEM_NOT_FOUND", f"{inst.symbol} is not in '{wl.name}'.", status_code=404)
+    if alert_above is not None and alert_above <= 0:
+        raise MarketAPIError("INVALID_THRESHOLD", "Alert Above must be a positive target price in ₹ (> 0).", status_code=422)
+    if alert_below is not None and alert_below <= 0:
+        raise MarketAPIError("INVALID_THRESHOLD", "Alert Below must be a positive target price in ₹ (> 0).", status_code=422)
+    if alert_above is not None and alert_below is not None and alert_above <= alert_below:
+        raise MarketAPIError("INVALID_THRESHOLD", "Alert Above must be greater than Alert Below.", status_code=422)
     item.alert_above = q4(alert_above) if alert_above is not None else None
     item.alert_below = q4(alert_below) if alert_below is not None else None
     if notes is not None:
