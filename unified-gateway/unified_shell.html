@@ -517,64 +517,6 @@
       }
     }
 
-    function openDemoGoogleModal(mode) {
-      const backdrop = document.createElement("div");
-      backdrop.className = "sm-core-modal-backdrop";
-      backdrop.innerHTML = `
-        <div class="sm-core-modal" role="dialog" aria-modal="true" aria-label="Google Sign-In">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-            <div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:16px;">${GOOGLE_SVG}<span>Choose a Google Account</span></div>
-            <button type="button" id="sm-g-close" class="sm-core-btn sm-core-btn-ghost sm-core-btn-sm">✕</button>
-          </div>
-          <div style="font-size:12px;color:var(--sm-muted);margin-bottom:14px;">
-            Demo Google ${mode === "register" ? "Sign-Up" : "Sign-In"} (set <code>GOOGLE_CLIENT_ID</code> for live Google OAuth).
-          </div>
-          <button type="button" class="sm-core-google-acct" data-g-name="Yaksh Vachhani" data-g-email="yaksh.google@gmail.com">
-            <div class="sm-core-brand-mark" style="border-radius:999px;">Y</div>
-            <div><div style="font-weight:600;font-size:14px;">Yaksh Vachhani</div><div style="font-size:12px;color:var(--sm-muted);">yaksh.google@gmail.com</div></div>
-          </button>
-          <button type="button" class="sm-core-google-acct" data-g-name="Diya Shah" data-g-email="diya.smartmoney@gmail.com">
-            <div class="sm-core-brand-mark" style="border-radius:999px;background:#DBEAFE;color:#1E40AF;">D</div>
-            <div><div style="font-weight:600;font-size:14px;">Diya Shah</div><div style="font-size:12px;color:var(--sm-muted);">diya.smartmoney@gmail.com</div></div>
-          </button>
-          <div class="sm-core-divider">or use another Google email</div>
-          <form id="sm-g-custom-form">
-            <div class="sm-core-field"><input id="sm-g-name" class="sm-core-input" type="text" required placeholder="Full Name" /></div>
-            <div class="sm-core-field"><input id="sm-g-email" class="sm-core-input" type="email" required placeholder="name@gmail.com" /></div>
-            <button type="submit" class="sm-core-btn" style="width:100%;">Continue with Google Account</button>
-          </form>
-        </div>
-      `;
-      document.body.appendChild(backdrop);
-
-      const submitGoogleDemo = async (name, email) => {
-        try {
-          const res = await context.apiFetch(`${context.apiBase.core}/auth/google-demo`, {
-            method: "POST",
-            body: JSON.stringify({ name, email, language: currentLang }),
-          });
-          currentToken = res.data.token;
-          currentUser = res.data.user;
-          currentLang = currentUser.language || "en";
-          localStorage.setItem(TOKEN_STORAGE_KEY, currentToken);
-          backdrop.remove();
-          notify(res.data.created_new_account ? `Signed up with Google as ${currentUser.name}!` : `Signed in with Google as ${currentUser.name}!`, "success");
-          context.navigate("/dashboard");
-        } catch (err) {
-          notify(err.message, "error");
-        }
-      };
-
-      backdrop.querySelector("#sm-g-close").onclick = () => backdrop.remove();
-      backdrop.querySelectorAll("[data-g-email]").forEach((btn) => {
-        btn.addEventListener("click", () => submitGoogleDemo(btn.dataset.gName, btn.dataset.gEmail));
-      });
-      backdrop.querySelector("#sm-g-custom-form").addEventListener("submit", (e) => {
-        e.preventDefault();
-        submitGoogleDemo(backdrop.querySelector("#sm-g-name").value, backdrop.querySelector("#sm-g-email").value);
-      });
-    }
-
     function renderAuthPage(initialTab = "login") {
       if (activeModule && typeof activeModule.unmount === "function") {
         try { activeModule.unmount(); } catch {}
@@ -638,10 +580,10 @@
                 ${errorMsg ? `<div class="sm-core-error">${escapeHtml(errorMsg)}</div>` : ""}
 
                 <div id="sm-google-slot">
-                  <button type="button" id="sm-google-btn" class="sm-core-google-btn">${GOOGLE_SVG}<span>${googleBtnLabel}</span></button>
+                  <button type="button" id="sm-google-btn" class="sm-core-google-btn" ${authConfig.supabase_google_enabled ? "" : "disabled style='opacity:0.55;cursor:not-allowed;'"}>${GOOGLE_SVG}<span>${googleBtnLabel}</span></button>
                 </div>
                 <div style="text-align:center;margin-top:8px;font-size:11.5px;color:var(--sm-muted);">
-                  ${authConfig.supabase_connected ? `Connected to Supabase Auth${authConfig.supabase_google_enabled ? " · Live Google OAuth Active" : " · Demo Google Picker (Enable Google in Supabase Providers for live OAuth)"}` : ""}
+                  ${authConfig.supabase_google_enabled ? "" : "Google sign-in is not available right now."}
                 </div>
 
                 <div class="sm-core-divider">or continue with email</div>
@@ -650,24 +592,17 @@
                   <form id="sm-login-form">
                     <div class="sm-core-field">
                       <label for="sm-login-email">Email address</label>
-                      <input id="sm-login-email" class="sm-core-input" type="email" required placeholder="you@example.com" value="demo@smartmoney.in" />
+                      <input id="sm-login-email" class="sm-core-input" type="email" required placeholder="you@example.com" autocomplete="username" />
                     </div>
                     <div class="sm-core-field">
                       <label for="sm-login-pass">Password</label>
                       <div class="sm-pass-wrap">
-                        <input id="sm-login-pass" class="sm-core-input" type="${showPassword ? "text" : "password"}" required placeholder="Enter password" value="Demo@1234" style="padding-right:56px;" />
+                        <input id="sm-login-pass" class="sm-core-input" type="${showPassword ? "text" : "password"}" required placeholder="Enter password" autocomplete="current-password" style="padding-right:56px;" />
                         <button type="button" id="sm-toggle-pass" class="sm-pass-toggle">${showPassword ? "Hide" : "Show"}</button>
                       </div>
                     </div>
                     <button type="submit" class="sm-core-btn" style="width:100%;padding:11px;font-size:14px;">Continue</button>
                   </form>
-                  <div style="margin-top:16px;padding:12px;border-radius:12px;background:var(--sm-bg);border:1px solid var(--sm-border);">
-                    <div style="font-size:11.5px;font-weight:600;color:var(--sm-muted);margin-bottom:8px;">Quick Demo Access</div>
-                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                      <button type="button" id="sm-quick-demo" class="sm-core-btn sm-core-btn-ghost sm-core-btn-sm" style="flex:1;">Demo Learner</button>
-                      <button type="button" id="sm-quick-admin" class="sm-core-btn sm-core-btn-ghost sm-core-btn-sm" style="flex:1;">Staff Admin</button>
-                    </div>
-                  </div>
                 ` : `
                   <form id="sm-reg-form">
                     <div class="sm-core-field">
@@ -730,8 +665,6 @@
           if (authConfig.supabase_google_enabled && authConfig.supabase_url) {
             const redirectTo = encodeURIComponent(`${window.location.origin}/login`);
             window.location.href = `${authConfig.supabase_url}/auth/v1/authorize?provider=google&redirect_to=${redirectTo}`;
-          } else {
-            openDemoGoogleModal(mode);
           }
         });
 
@@ -757,9 +690,6 @@
           e.preventDefault();
           doLogin(document.getElementById("sm-login-email").value, document.getElementById("sm-login-pass").value);
         });
-        document.getElementById("sm-quick-demo")?.addEventListener("click", () => doLogin("demo@smartmoney.in", "Demo@1234"));
-        document.getElementById("sm-quick-admin")?.addEventListener("click", () => doLogin("admin@smartmoney.in", "Admin@1234"));
-
         document.getElementById("sm-reg-form")?.addEventListener("submit", async (e) => {
           e.preventDefault();
           try {
@@ -774,6 +704,13 @@
                 city: document.getElementById("sm-reg-city").value,
               }),
             });
+            if (res.data.confirmation_required) {
+              notify(res.message, "info");
+              mode = "login";
+              errorMsg = "";
+              draw();
+              return;
+            }
             currentToken = res.data.token;
             currentUser = res.data.user;
             currentLang = currentUser.language || "en";
@@ -1188,61 +1125,21 @@
       paint();
     }
 
-    function renderProfilePage(mountEl) {
-      mountEl.innerHTML = `
-        <div class="sm-core-card" style="max-width:700px;">
-          <h2 style="margin-top:0;font-family:'Plus Jakarta Sans',sans-serif;">Personalize Your SmartMoney Experience</h2>
-          <p style="font-size:13.5px;color:var(--sm-muted);">Signed in via <strong>${escapeHtml(currentUser.auth_provider || "email")}</strong> (${escapeHtml(currentUser.email)}).</p>
-          <form id="sm-prof-form">
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-              <div class="sm-core-field"><label>Name</label><input id="p-name" class="sm-core-input" value="${escapeHtml(currentUser.name)}" required /></div>
-              <div class="sm-core-field"><label>City</label><input id="p-city" class="sm-core-input" value="${escapeHtml(currentUser.city)}" /></div>
-              <div class="sm-core-field"><label>Occupation</label>
-                <select id="p-occ" class="sm-core-select" style="width:100%;">
-                  ${["salaried","student","business","investor"].map((v) => `<option value="${v}" ${currentUser.occupation === v ? "selected" : ""}>${v}</option>`).join("")}
-                </select>
-              </div>
-              <div class="sm-core-field"><label>Knowledge Level</label>
-                <select id="p-lvl" class="sm-core-select" style="width:100%;">
-                  ${["beginner","intermediate","advanced"].map((v) => `<option value="${v}" ${currentUser.knowledge_level === v ? "selected" : ""}>${v}</option>`).join("")}
-                </select>
-              </div>
-              <div class="sm-core-field"><label>Risk Preference</label>
-                <select id="p-risk" class="sm-core-select" style="width:100%;">
-                  ${["conservative","moderate","aggressive"].map((v) => `<option value="${v}" ${currentUser.risk_preference === v ? "selected" : ""}>${v}</option>`).join("")}
-                </select>
-              </div>
-              <div class="sm-core-field"><label>Income Range</label>
-                <select id="p-inc" class="sm-core-select" style="width:100%;">
-                  ${["below_25000","25000_50000","50000_75000","75000_100000","above_100000"].map((v) => `<option value="${v}" ${currentUser.income_range === v ? "selected" : ""}>${v}</option>`).join("")}
-                </select>
-              </div>
-            </div>
-            <button type="submit" class="sm-core-btn">Save Profile</button>
-          </form>
-        </div>
-      `;
-      document.getElementById("sm-prof-form").addEventListener("submit", async (e) => {
-        e.preventDefault();
-        try {
-          const res = await context.apiFetch(`${context.apiBase.core}/profile`, {
-            method: "PUT",
-            body: JSON.stringify({
-              name: document.getElementById("p-name").value,
-              city: document.getElementById("p-city").value,
-              occupation: document.getElementById("p-occ").value,
-              knowledge_level: document.getElementById("p-lvl").value,
-              risk_preference: document.getElementById("p-risk").value,
-              income_range: document.getElementById("p-inc").value,
-            }),
-          });
-          currentUser = res.data;
-          document.getElementById("sm-user-pill").textContent = `${currentUser.name} · ${currentUser.city}`;
-          notify("Profile saved!", "success");
-        } catch (err) {
-          notify(err.message, "error");
-        }
-      });
+    // The My Profile page lives in my_profile/static/profile.js.
+    async function renderProfilePage(mountEl) {
+      try {
+        const mod = await import("/profile-assets/profile.js");
+        if (classifyRoute(window.location.pathname) !== "profile") return;
+        activeModule = mod;
+        await mod.mount(mountEl, context, {
+          onUserUpdate(user) {
+            currentUser = user;
+            document.getElementById("sm-user-pill").textContent = `${currentUser.name} · ${currentUser.city}`;
+          },
+        });
+      } catch (err) {
+        mountEl.innerHTML = `<div class="sm-core-card"><strong>Failed to load My Profile:</strong> ${escapeHtml(err.message)}</div>`;
+      }
     }
 
     async function renderApp() {
