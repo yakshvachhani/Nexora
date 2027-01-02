@@ -104,7 +104,7 @@ export async function renderCalendarView(root, env) {
         <div class="sm-market-row" style="margin-top:10px">
           ${(ev.related_symbols || []).map((sym) => `<button type="button" class="sm-market-btn sm-market-btn-sm" data-sym="${escapeHtml(sym)}">${escapeHtml(sym)}</button>`).join("")}
           ${ev.related_topic ? `<button type="button" class="sm-market-btn sm-market-btn-sm" data-topic="${escapeHtml(ev.related_topic)}">${escapeHtml(t("open_lesson"))}: ${escapeHtml(ev.related_topic)}</button>` : ""}
-          ${ev.related_article_id === 123 ? `<button type="button" class="sm-market-btn sm-market-btn-primary sm-market-btn-sm" data-emi>EMI Calculator (8.5% vs 8.75%)</button><button type="button" class="sm-market-btn sm-market-btn-sm" data-quiz>Quiz (Article 123)</button>` : ""}
+          ${ev.related_article_id ? `<button type="button" class="sm-market-btn sm-market-btn-primary sm-market-btn-sm" data-emi>EMI Calculator</button><button type="button" class="sm-market-btn sm-market-btn-sm" data-quiz="${escapeHtml(ev.related_article_id)}" data-quiz-topic="${escapeHtml(ev.related_topic || "interest_rates")}">News Quiz</button>` : ""}
         </div>
       </article>`).join("");
 
@@ -117,7 +117,7 @@ export async function renderCalendarView(root, env) {
     });
     listEl.querySelectorAll("[data-topic]").forEach((b) => addListener(b, "click", () => navigate(`/learn/${encodeURIComponent(b.dataset.topic)}`)));
     listEl.querySelectorAll("[data-emi]").forEach((b) => addListener(b, "click", () => navigate("/calculators/emi?rate=8.5&change=0.25")));
-    listEl.querySelectorAll("[data-quiz]").forEach((b) => addListener(b, "click", () => navigate("/quiz/interest_rates?article_id=123")));
+    listEl.querySelectorAll("[data-quiz]").forEach((b) => addListener(b, "click", () => navigate(`/quiz/${encodeURIComponent(b.dataset.quizTopic || "interest_rates")}?article_id=${encodeURIComponent(b.dataset.quiz)}`)));
 
     listEl.querySelectorAll("[data-rem]").forEach((b) => {
       addListener(b, "click", async () => {

@@ -124,6 +124,28 @@ class ScamCheckRequest(BaseModel):
     use_ai_explanation: bool = False
 
 
+class LiveExplainRequest(BaseModel):
+    title: str = Field(..., min_length=3, max_length=400)
+    excerpt: str = Field(default="", max_length=1500)
+    source_name: str = Field(default="Live Source", max_length=140)
+    topic: str = Field(default="stock_market", max_length=64)
+    sentiment: str = Field(default="neutral", max_length=24)
+    canonical_url: Optional[str] = Field(default=None, max_length=800)
+    language: LanguageCode = "en"
+
+
+class LiveImpactRequest(BaseModel):
+    title: str = Field(..., min_length=3, max_length=400)
+    excerpt: str = Field(default="", max_length=1500)
+    source_name: str = Field(default="Live Source", max_length=140)
+    topic: str = Field(default="stock_market", max_length=64)
+    sentiment: str = Field(default="neutral", max_length=24)
+    canonical_url: Optional[str] = Field(default=None, max_length=800)
+    language: LanguageCode = "en"
+    perspective: str = Field(default="profile", max_length=64)
+    personalization: bool = True
+
+
 class BookmarkCreateRequest(BaseModel):
     article_id: int = Field(..., gt=0)
     note: Optional[str] = Field(default=None, max_length=255)

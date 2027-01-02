@@ -377,7 +377,7 @@ def analyze_movement(
         },
         "suggested_case_studies": [
             {"symbol": "TECHM.NS", "date": SHARP_DECLINE_DATE.isoformat(), "label": "TECHM.NS sharp decline (-9.4%, fictional demo)"},
-            {"symbol": "HDFCBANK.NS", "date": SHARED_SCENARIO_DATE.isoformat(), "label": "HDFCBANK.NS RBI +25 bps scenario (Article 123)"},
+            {"symbol": "HDFCBANK.NS", "date": SHARED_SCENARIO_DATE.isoformat(), "label": "HDFCBANK.NS rate sensitivity session (demo)"},
             {"symbol": "RELIANCE.NS", "date": "2026-10-21", "label": "RELIANCE.NS refining margin beat (demo)"},
         ],
         "disclaimer": "Correlation and event proximity do not prove causation. Future information after the cut-off date is excluded.",

@@ -39,8 +39,7 @@
     <strong>SmartMoney • Member 2 Standalone Harness (Port 8001)</strong>
     <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
       <button data-route="/news">/news</button>
-      <button data-route="/news/123">/news/123</button>
-      <button data-route="/impact/123">/impact/123</button>
+      <button data-route="/impact">/impact</button>
       <button data-route="/chat">/chat</button>
       <button data-route="/scam-detector">/scam-detector</button>
       <select id="dev-lang">
@@ -136,7 +135,7 @@
         floatEl.style.display = 'none';
         if (floatCleanup) { floatCleanup(); floatCleanup = null; }
       } else {
-        context.openChat({ type: 'article', id: 123 });
+        context.openChat({ type: 'general', id: null });
       }
     });
 

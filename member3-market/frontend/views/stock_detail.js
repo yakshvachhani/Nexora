@@ -376,7 +376,8 @@ export async function renderStockDetailView(root, env, symbol) {
                 <div class="sm-market-small">${escapeHtml(art.summary || "")}</div>
                 <div class="sm-market-row" style="margin-top:4px">
                   <button type="button" class="sm-market-btn sm-market-btn-sm" data-open-topic="${escapeHtml(art.topic || "stock_market")}">${escapeHtml(t("open_lesson"))}</button>
-                  ${art.id === 123 ? `<button type="button" class="sm-market-btn sm-market-btn-sm" data-open-emi>Calculate EMI (₹5L)</button><button type="button" class="sm-market-btn sm-market-btn-sm" data-open-quiz>Quiz (Article 123)</button>` : ""}
+                  <button type="button" class="sm-market-btn sm-market-btn-sm" data-open-article="${escapeHtml(art.id)}">Read &amp; Impact</button>
+                  <button type="button" class="sm-market-btn sm-market-btn-sm" data-open-quiz="${escapeHtml(art.id)}" data-quiz-topic="${escapeHtml(art.topic || "stock_market")}">News Quiz</button>
                 </div>
               </div>`).join("") || `<div class="sm-market-empty">No recent company-specific news found. Check Member 2 news feed.</div>`}
           </div>
@@ -434,10 +435,8 @@ export async function renderStockDetailView(root, env, symbol) {
 
   root.querySelectorAll("[data-peer]").forEach((b) => addListener(b, "click", () => navigate(`/stocks/${encodeURIComponent(b.dataset.peer)}`)));
   root.querySelectorAll("[data-open-topic]").forEach((b) => addListener(b, "click", () => navigate(`/learn/${encodeURIComponent(b.dataset.openTopic)}`)));
-  const emiBtn = root.querySelector("[data-open-emi]");
-  if (emiBtn) addListener(emiBtn, "click", () => navigate("/calculators/emi?rate=8.5&change=0.25"));
-  const quizBtn = root.querySelector("[data-open-quiz]");
-  if (quizBtn) addListener(quizBtn, "click", () => navigate("/quiz/interest_rates?article_id=123"));
+  root.querySelectorAll("[data-open-article]").forEach((b) => addListener(b, "click", () => navigate(`/impact/${encodeURIComponent(b.dataset.openArticle)}`)));
+  root.querySelectorAll("[data-open-quiz]").forEach((b) => addListener(b, "click", () => navigate(`/quiz/${encodeURIComponent(b.dataset.quizTopic || "stock_market")}?article_id=${encodeURIComponent(b.dataset.openQuiz)}`)));
 
   if (comp?.ownership) {
     const o = comp.ownership;

@@ -24,6 +24,34 @@ from database.content.quizzes_seed import ACHIEVEMENTS_DATA, DAILY_FACTS_DATA, Q
 
 def seed_all(db: Session) -> dict:
     """Populate categories, courses, chapters, lessons, glossary, quizzes, achievements, and facts idempotently."""
+    # Fast-path: avoid hundreds of sequential remote round-trips when content is already seeded
+    existing_cats = db.scalar(select(func.count(LearnCourseCategory.id))) or 0
+    existing_lessons = db.scalar(select(func.count(LearnLesson.id))) or 0
+    existing_glossary = db.scalar(select(func.count(LearnGlossary.id))) or 0
+    existing_quizzes = db.scalar(select(func.count(LearnQuiz.id))) or 0
+    existing_questions = db.scalar(select(func.count(LearnQuestion.id))) or 0
+    existing_achievements = db.scalar(select(func.count(LearnAchievement.id))) or 0
+    existing_facts = db.scalar(select(func.count(LearnDailyFact.id))) or 0
+    if (
+        existing_cats >= len(CATEGORIES_DATA)
+        and existing_lessons >= len(LESSONS_DATA)
+        and existing_glossary >= len(GLOSSARY_ENTRIES)
+        and existing_quizzes >= len(QUIZZES_META)
+        and existing_questions >= len(QUESTIONS_DATA)
+        and existing_achievements >= len(ACHIEVEMENTS_DATA)
+        and existing_facts >= len(DAILY_FACTS_DATA)
+    ):
+        return {
+            "categories": existing_cats,
+            "courses": db.scalar(select(func.count(LearnCourse.id))) or 0,
+            "lessons": existing_lessons,
+            "glossary_terms": existing_glossary,
+            "quizzes": existing_quizzes,
+            "questions": existing_questions,
+            "daily_facts": existing_facts,
+            "achievements": existing_achievements,
+        }
+
     # 1. Categories & Courses (15 categories, 15 courses)
     cat_by_slug = {}
     course_by_cat_slug = {}

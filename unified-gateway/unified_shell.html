@@ -9,7 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;600;700&family=Noto+Sans+Gujarati:wght@400;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <link rel="stylesheet" href="/modules/ai/module.css" />
+  <link rel="stylesheet" href="/modules/ai/module.css?v=3" />
   <link rel="stylesheet" href="/modules/market/module.css" />
   <link rel="stylesheet" href="/modules/learning/module.css" />
   <style>
@@ -406,8 +406,9 @@
       { label: "EMI & Rate Impact Calculator", tag: "Calculator", path: "/calculators/emi?rate=8.5&change=0.25" },
       { label: "Income Tax FY 2025-26", tag: "Calculator", path: "/calculators/income-tax" },
       { label: "Financial Stress Test", tag: "Simulator", path: "/simulator?tab=stress" },
-      { label: "RBI Rate Story #123 & Impact", tag: "News", path: "/news/123" },
-      { label: "Article #123 News Quiz", tag: "Quiz", path: "/quiz/interest_rates?article_id=123" },
+      { label: "Financial News & Live Feed", tag: "News", path: "/news" },
+      { label: "My Financial Impact", tag: "Impact", path: "/impact" },
+      { label: "Quizzes & News Quiz", tag: "Quiz", path: "/quiz" },
       { label: "Scam Message Detector", tag: "AI Safety", path: "/scam-detector" },
       { label: "Learning Zone (15 Categories)", tag: "Learn", path: "/learn" },
     ];
@@ -443,9 +444,9 @@
     async function loadModule(key) {
       if (loadedModules[key]) return loadedModules[key];
       const urlMap = {
-        ai: "/modules/ai/module.js",
-        market: "/modules/market/module.js",
-        learning: "/modules/learning/module.js",
+        ai: "/modules/ai/module.js?v=5",
+        market: "/modules/market/module.js?v=2",
+        learning: "/modules/learning/module.js?v=2",
       };
       loadedModules[key] = await import(urlMap[key]);
       return loadedModules[key];
@@ -486,10 +487,17 @@
           const aiMod = await loadModule("ai");
           chatDrawer.style.display = "block";
           if (chatCleanup) { chatCleanup(); chatCleanup = null; }
-          chatCleanup = aiMod.mountChat(chatDrawer, context, payload);
+          chatCleanup = aiMod.mountChat(chatDrawer, context, {
+            ...payload,
+            onClose: () => context.closeChat(),
+          });
         } catch (err) {
           notify(`Unable to open AI Chat: ${err.message}`, "error");
         }
+      },
+      closeChat() {
+        chatDrawer.style.display = "none";
+        if (chatCleanup) { chatCleanup(); chatCleanup = null; }
       },
       onLanguageChange(cb) {
         langListeners.add(cb);
@@ -751,7 +759,7 @@
 
             <div class="sm-core-nav-group">AI News &amp; Safety</div>
             <button class="sm-core-nav-btn" data-nav="/news">Financial News</button>
-            <button class="sm-core-nav-btn" data-nav="/news/123">Story #123 Impact</button>
+            <button class="sm-core-nav-btn" data-nav="/impact">My Financial Impact</button>
             <button class="sm-core-nav-btn" data-nav="/scam-detector">Scam Detector</button>
             <button class="sm-core-nav-btn" data-nav="/chat">AI Tutor Chat</button>
 
@@ -834,8 +842,7 @@
       });
       document.getElementById("sm-core-chat-btn").addEventListener("click", () => {
         if (chatDrawer.style.display === "block") {
-          chatDrawer.style.display = "none";
-          if (chatCleanup) { chatCleanup(); chatCleanup = null; }
+          context.closeChat();
         } else {
           context.openChat({ type: "general", route: window.location.pathname });
         }
@@ -845,8 +852,7 @@
         currentToken = "";
         currentUser = null;
         localStorage.removeItem(TOKEN_STORAGE_KEY);
-        chatDrawer.style.display = "none";
-        if (chatCleanup) { chatCleanup(); chatCleanup = null; }
+        context.closeChat();
         notify("Signed out.", "info");
         context.navigate("/login");
       });
@@ -1080,7 +1086,7 @@
                 </div>
                 <div style="display:flex;gap:8px;">
                   <button type="button" class="sm-core-btn sm-core-btn-dark sm-core-btn-sm" style="flex:1;" data-dash-nav="${escapeHtml(lrn?.continue_learning?.route || lrn?.recommended_lesson?.route || "/learn")}">Learn Now</button>
-                  <button type="button" class="sm-core-btn sm-core-btn-ghost sm-core-btn-sm" style="flex:1;" data-dash-nav="/quiz/interest_rates?article_id=123">Article #123 Quiz</button>
+                  <button type="button" class="sm-core-btn sm-core-btn-ghost sm-core-btn-sm" style="flex:1;" data-dash-nav="/quiz">Take Quiz</button>
                 </div>
               </div>
 

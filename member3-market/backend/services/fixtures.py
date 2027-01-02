@@ -17,7 +17,7 @@ ANCHOR_TRADE_DATE = date(2026, 12, 24)  # Last weekday before Christmas holiday 
 DEMO_QUOTE_TIMESTAMP = datetime(2026, 12, 24, 10, 0, 0)  # 15:30 IST in UTC
 
 # Fictional shared scenario events injected into deterministic price paths
-SHARED_SCENARIO_DATE = date(2026, 12, 4)   # Article 123: fictional RBI +25 bps hike
+SHARED_SCENARIO_DATE = date(2026, 12, 4)   # Simulated monetary policy review session date
 SHARP_DECLINE_DATE = date(2026, 11, 12)    # Fictional sharp decline on TECHM.NS
 
 NSE_HOLIDAYS_2025_2026 = {
@@ -281,7 +281,7 @@ def build_corporate_actions(symbol: str) -> list[dict[str, Any]]:
         actions.append({"action_type": "bonus", "ex_date": date(2024, 10, 28), "record_date": date(2024, 10, 28), "title": "1:1 Bonus Issue (Historical Reference)", "details": "Historical 1:1 bonus reference example shown for corporate action literacy.", "value_text": "1:1 Bonus"})
         actions.append({"action_type": "announcement", "ex_date": date(2026, 10, 21), "record_date": None, "title": "Quarterly Refining Margin Update (Demo)", "details": "Simulated operational update accompanying strong demo volume.", "value_text": "Filing"})
     elif symbol == "HDFCBANK.NS":
-        actions.append({"action_type": "announcement", "ex_date": SHARED_SCENARIO_DATE, "record_date": None, "title": "Interest Rate Sensitivity Disclosure (Shared Demo Scenario)", "details": "Simulated banking sector note referencing Article 123 (+25 bps RBI repo rate scenario).", "value_text": "Article 123"})
+        actions.append({"action_type": "announcement", "ex_date": SHARED_SCENARIO_DATE, "record_date": None, "title": "Interest Rate Sensitivity Disclosure (Demo)", "details": "Simulated banking sector note illustrating sensitivity to benchmark policy rate moves.", "value_text": "Rate Note"})
     elif symbol == "TECHM.NS":
         actions.append({"action_type": "announcement", "ex_date": SHARP_DECLINE_DATE, "record_date": None, "title": "Fictional Client Contract Deferral Notice (Demo)", "details": "Clearly fictional demonstration filing illustrating a sharp single-day decline in Market Detective.", "value_text": "Fictional Demo"})
     elif symbol in {"TCS.NS", "INFY.NS"}:
@@ -293,18 +293,18 @@ def build_corporate_actions(symbol: str) -> list[dict[str, Any]]:
 
 ECONOMIC_EVENTS: list[dict[str, Any]] = [
     {
-        "event_key": "rbi-mpc-2026-12-article-123",
-        "title": "RBI Monetary Policy Decision — Fictional +25 bps Hike Scenario (Article 123)",
+        "event_key": "rbi-mpc-2026-12-policy-note",
+        "title": "RBI Monetary Policy Decision — Illustrative Rate Review",
         "category": "rbi", "country": "IN", "importance": "high",
         "event_date": SHARED_SCENARIO_DATE, "event_time_utc": datetime(2026, 12, 4, 4, 30, 0),
         "is_date_verified": False,
-        "previous_value": "6.50%", "forecast_value": "6.50%", "actual_value": "6.75% (Fictional)",
-        "before_scenario": "Consensus expected a pause at 6.50%. Learners can test how a +0.25% rate change alters a ₹5,00,000 loan over 60 months (8.50% vs 8.75%) in the EMI calculator.",
-        "after_outcome": "Fictional +25 bps hike triggered higher simulated selling pressure across NIFTY Bank (-2.5%) and rate-sensitive lenders (HDFCBANK.NS -3.6%) on elevated volume.",
-        "description": "Shared SmartMoney demo scenario linked to Article 123. Illustrates the chain from monetary policy to loan EMIs and bank stock volatility.",
+        "previous_value": "6.50%", "forecast_value": "6.50%", "actual_value": "6.75% (Simulated)",
+        "before_scenario": "Consensus expected a pause. Learners can test how rate changes affect loan EMIs in the EMI calculator.",
+        "after_outcome": "Simulated rate move triggered higher selling pressure across NIFTY Bank and rate-sensitive lenders.",
+        "description": "Illustrative monetary policy calendar event showing the link between policy rates, EMIs, and banking stocks.",
         "related_symbols": ["HDFCBANK.NS", "ICICIBANK.NS", "SBIN.NS", "^NSEBANK", "^NSEI"],
-        "related_topic": "interest_rates", "related_article_id": 123,
-        "source_name": "SmartMoney Shared Demo Scenario (Fictional)", "source_url": None, "is_demo": True,
+        "related_topic": "interest_rates", "related_article_id": None,
+        "source_name": "SmartMoney Simulated Calendar", "source_url": None, "is_demo": True,
     },
     {
         "event_key": "techm-fictional-sharp-decline-2026-11",

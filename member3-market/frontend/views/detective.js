@@ -33,7 +33,7 @@ export async function renderDetectiveView(root, env) {
             <label class="sm-market-label">Security / Index</label>
             <select id="sm-det-sym" class="sm-market-select">
               <option value="TECHM.NS">TECHM.NS (Sharp Decline Case)</option>
-              <option value="HDFCBANK.NS">HDFCBANK.NS (RBI Article 123 Case)</option>
+              <option value="HDFCBANK.NS">HDFCBANK.NS (Banking Case)</option>
               <option value="RELIANCE.NS">RELIANCE.NS</option>
               <option value="TCS.NS">TCS.NS</option>
               <option value="INFY.NS">INFY.NS</option>
@@ -66,7 +66,7 @@ export async function renderDetectiveView(root, env) {
         <div class="sm-market-row" style="font-size:12px">
           <span class="sm-market-small"><strong>Quick Case Studies:</strong></span>
           <button type="button" class="sm-market-btn sm-market-btn-sm" data-case="TECHM.NS|2026-11-12">TECHM.NS (-9.4% Demo)</button>
-          <button type="button" class="sm-market-btn sm-market-btn-sm" data-case="HDFCBANK.NS|2026-12-04">HDFCBANK.NS (Article 123 RBI)</button>
+          <button type="button" class="sm-market-btn sm-market-btn-sm" data-case="HDFCBANK.NS|2026-12-04">HDFCBANK.NS (Rate Session)</button>
           <button type="button" class="sm-market-btn sm-market-btn-sm" data-case="RELIANCE.NS|2026-10-21">RELIANCE.NS (Volume Surge)</button>
         </div>
       </section>
@@ -113,7 +113,7 @@ export async function renderDetectiveView(root, env) {
         <p style="font-size:13.5px">${escapeHtml(m.description || "")}</p>
         <div class="sm-market-row" style="margin-top:12px">
           <button type="button" class="sm-market-btn sm-market-btn-sm" data-lesson="${escapeHtml(m.related_topic || "stock_market")}">${escapeHtml(t("open_lesson"))}</button>
-          ${m.related_article_id === 123 ? `<button type="button" class="sm-market-btn sm-market-btn-primary sm-market-btn-sm" data-quiz>Quiz (Article 123)</button>` : ""}
+          ${m.related_article_id ? `<button type="button" class="sm-market-btn sm-market-btn-primary sm-market-btn-sm" data-quiz>News Quiz</button>` : ""}
         </div>
       </div>`;
     root.appendChild(backdrop);
@@ -122,7 +122,7 @@ export async function renderDetectiveView(root, env) {
     addListener(backdrop, "click", (e) => { if (e.target === backdrop) close(); });
     addListener(backdrop.querySelector("[data-lesson]"), "click", (e) => { close(); navigate(`/learn/${encodeURIComponent(e.target.dataset.lesson)}`); });
     const qb = backdrop.querySelector("[data-quiz]");
-    if (qb) addListener(qb, "click", () => { close(); navigate("/quiz/interest_rates?article_id=123"); });
+    if (qb && m.related_article_id) addListener(qb, "click", () => { close(); navigate(`/quiz/${encodeURIComponent(m.related_topic || "interest_rates")}?article_id=${encodeURIComponent(m.related_article_id)}`); });
   }
 
   function paintAnalysis(d) {
