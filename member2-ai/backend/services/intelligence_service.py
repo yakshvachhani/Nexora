@@ -76,7 +76,7 @@ def _recommended_links_for_topic(article_id: int, topic: str) -> Dict[str, str]:
         "learn": f"/learn/{topic}",
         "quiz": f"/quiz/{topic}?article_id={article_id}",
     }
-    if topic == "interest_rates" or article_id == 123:
+    if topic == "interest_rates":
         links["calculator"] = "/calculators/emi?rate=8.5&change=0.25"
     elif topic in {"inflation", "commodities"}:
         links["calculator"] = "/calculators/expense-impact"
@@ -105,130 +105,11 @@ def build_article_facts(article: Article, lang: str = "en") -> Dict[str, Any]:
 def _template_explanation(article: Article, lang: str, difficulty: str) -> Dict[str, Any]:
     """Structured prewritten offline fallback clearly labeled as template (not model output)."""
     loc = localize_article(article, lang)
-    is_123 = article.id == 123
     facts = list(article.verified_facts_json or [loc["excerpt"]])
     nums = list(article.key_numbers_json or [])
     defs = list(article.definitions_json or [])
 
-    if is_123:
-        if difficulty == "eli15":
-            what = (
-                "Think of the RBI like the main supplier of money to regular banks. In this fictional demo, "
-                "it raised its lending rate by 0.25% (25 bps). When banks pay slightly more to borrow, loans like "
-                "home or business loans can become slightly costlier later—while fixed deposits may slowly pay more."
-            )
-        elif difficulty == "advanced":
-            what = (
-                "Fictional scenario: A +25 bps repo rate hike tightens short-term liquidity pricing. Transmission to "
-                "external-benchmark floating loans (EBLR/RLLR) is contractually faster than MCLR-linked legacy books "
-                "or term-deposit repricing, temporarily affecting net interest margins (NIMs) and credit demand."
-            )
-        else:
-            what = loc["excerpt"]
-
-        if lang == "hi":
-            return {
-                "what_happened": "[डेमो/टेम्प्लेट] काल्पनिक परिदृश्य में केंद्रीय बैंक ने नीतिगत रेपो दर में 25 बेसिस पॉइंट (0.25%) की वृद्धि की।",
-                "why_it_happened": "खुदरा महंगाई को लक्ष्य सीमा में रखने और अतिरिक्त मांग को संतुलित करने के लिए आमतौर पर ब्याज दरें बढ़ाई जाती हैं।",
-                "why_it_matters": "फ्लोटिंग होम/एजुकेशन/बिजनेस लोन की EMI तभी बदल सकती है जब बैंक अपनी दरें संशोधित करें; FD धारकों को धीरे-धीरे बेहतर दरें मिल सकती हैं।",
-                "key_numbers": nums,
-                "key_terms": defs,
-                "potential_beneficiaries": ["नई FD करने वाले वरिष्ठ नागरिक व बचतकर्ता (यदि बैंक दरें बढ़ाएं)", "अतिरिक्त नकदी रखने वाले निवेशक"],
-                "affected_groups": ["फ्लोटिंग होम-लोन वाले वेतनभोगी", "एजुकेशन लोन लेने वाले छात्र", "वर्किंग कैपिटल लोन वाले MSME व्यवसाय"],
-                "near_term_effects": "बैंक अपनी बाहरी बेंचमार्क (EBLR) रीसेट तिथि पर नई लोन दरों की समीक्षा कर सकते हैं।",
-                "longer_term_effects": "स्थिर महंगाई दीर्घकालिक क्रय शक्ति की रक्षा करती है, लेकिन ऊंची दरें कुछ समय के लिए उधार मांग धीमी कर सकती हैं।",
-                "historical_context": "भारत में RBI पहले भी महंगाई चक्र के दौरान चरणबद्ध 25 bps कदमों का उपयोग करता रहा है।",
-                "uncertainties": ["प्रत्येक बैंक कितनी तेजी से और कितनी दर आगे बढ़ाता है, यह उसके अनुबंध पर निर्भर करता है।", "यह एक काल्पनिक साझा डेमो परिदृश्य है।"],
-                "concepts_to_learn": ["interest_rates", "inflation", "banking"],
-                "follow_up_questions": [
-                    "₹5,00,000 लोन पर 8.50% से 8.75% होने से EMI कितनी बदलेगी?",
-                    "फिक्स्ड और फ्लोटिंग ब्याज दर में क्या अंतर है?",
-                    "क्या रेपो दर बढ़ते ही सभी FD दरें तुरंत बढ़ जाती हैं?",
-                ],
-                "reported_facts": facts,
-                "interpretations": ["नीतिगत बढ़ोतरी आम तौर पर उधार को धीरे-धीरे महंगा करती है ताकि मांग और महंगाई संतुलित रहें।"],
-                "hypothetical_scenarios": ["यदि कोई बैंक 0.25% पूरा ट्रांसफर करता है तो ₹5,00,000/60 माह लोन पर EMI थोड़ा बढ़ सकती है (Member 4 कैलकुलेटर देखें)।"],
-                "missing_evidence_note": None,
-            }
-        if lang == "gu":
-            return {
-                "what_happened": "[ડેમો/ટેમ્પ્લેટ] કાલ્પનિક પરિદ્રશ્યમાં મધ્યસ્થ બેંકે પોલિસી રેપો રેટમાં 25 બેસિસ પોઈન્ટ (0.25%) નો વધારો કર્યો.",
-                "why_it_happened": "મોંઘવારીને નિયંત્રિત રાખવા અને માંગને સંતુલિત કરવા સામાન્ય રીતે વ્યાજ દરો વધારવામાં આવે છે.",
-                "why_it_matters": "ફ્લોટિંગ હોમ/એજ્યુકેશન/બિઝનેસ લોનનો EMI ત્યારે જ બદલાઈ શકે જ્યારે બેંકો પોતાના દર સુધારે; FD ધારકોને ધીમે ધીમે વધુ વ્યાજ મળી શકે.",
-                "key_numbers": nums,
-                "key_terms": defs,
-                "potential_beneficiaries": ["નવી FD કરનારા નિવૃત્ત બચતકર્તા (જો બેંકો દર વધારે)", "ઓછું દેવું ધરાવતા પરિવાર"],
-                "affected_groups": ["ફ્લોટિંગ હોમ-લોન ધારક કર્મચારીઓ", "એજ્યુકેશન લોન લેતા વિદ્યાર્થીઓ", "વર્કિંગ કેપિટલ લોન ધરાવતા MSME"],
-                "near_term_effects": "બેંકો તેમની રીસેટ તારીખે EBLR/RLLR લોન દરોની સમીક્ષા કરી શકે છે.",
-                "longer_term_effects": "નિયંત્રિત મોંઘવારી લાંબા ગાળે ખરીદશક્તિ જાળવે છે, પણ ઊંચા દર ધિરાણ માંગ ધીમી કરી શકે.",
-                "historical_context": "ભારતમાં મોંઘવારીના ચક્ર દરમિયાન અગાઉ પણ 25 bps ના ક્રમિક પગલાં લેવાયા છે.",
-                "uncertainties": ["બેંક કેટલી ઝડપથી દર ટ્રાન્સફર કરશે તે લોન કરાર પર આધારિત છે.", "આ કાલ્પનિક શેર ડેમો પરિદ્રશ્ય છે."],
-                "concepts_to_learn": ["interest_rates", "inflation", "banking"],
-                "follow_up_questions": [
-                    "₹5,00,000 લોન પર 8.50% થી 8.75% થવાથી EMI માં કેટલો ફેરફાર થશે?",
-                    "ફિક્સ્ડ અને ફ્લોટિંગ વ્યાજ દર વચ્ચે શું તફાવત છે?",
-                    "શું રેપો રેટ વધતા જ FD દર તરત વધે છે?",
-                ],
-                "reported_facts": facts,
-                "interpretations": ["વ્યાજ દરમાં વધારો સામાન્ય રીતે ઉધાર લેવાનું ધીમે ધીમે મોંઘું બનાવે છે."],
-                "hypothetical_scenarios": ["જો કોઈ બેંક સંપૂર્ણ 0.25% વધારો લાગુ કરે તો Member 4 EMI કેલ્ક્યુલેટરથી અસર ચકાસો."],
-                "missing_evidence_note": None,
-            }
-
-        return {
-            "what_happened": what,
-            "why_it_happened": (
-                "Central banks often nudge benchmark rates up to cool demand-driven inflation and anchor "
-                "inflation expectations around their target range."
-            ),
-            "why_it_matters": (
-                "A policy rate hike is distinct from a lender rate hike. Floating-rate loans reset on contract "
-                "cycles, while fixed-rate borrowers see no change on existing loans and depositors may see new FD offers adjust later."
-            ),
-            "key_numbers": nums,
-            "key_terms": defs,
-            "potential_beneficiaries": [
-                "New fixed-deposit savers and retirees if banks lift deposit rates",
-                "Short-term debt investors reinvesting at higher yields",
-            ],
-            "affected_groups": [
-                "Salaried employees with floating-rate home loans",
-                "Students or families holding floating education loans",
-                "MSMEs and businesses using working-capital credit lines",
-            ],
-            "near_term_effects": (
-                "Lenders review external-benchmark linked loans at scheduled reset dates; stock sectors sensitive "
-                "to borrowing costs may experience higher volatility."
-            ),
-            "longer_term_effects": (
-                "If tighter rates contain inflation, real purchasing power is better protected over multi-year goals, "
-                "though credit-led expansion can moderate temporarily."
-            ),
-            "historical_context": (
-                "Monetary policy committees commonly move in 25 bps increments to gauge transmission into inflation "
-                "and credit growth before committing to larger changes."
-            ),
-            "uncertainties": [
-                "Timing and magnitude of pass-through vary across banks and loan contracts.",
-                "This is a fictional shared demo scenario created for hackathon literacy exercises.",
-            ],
-            "concepts_to_learn": ["interest_rates", "inflation", "banking"],
-            "follow_up_questions": [
-                "How does a 0.25% change affect a ₹5,00,000 loan over 60 months?",
-                "What is the difference between a policy repo rate and a bank's EBLR?",
-                "Should fixed-deposit investors wait before locking in a tenure?",
-            ],
-            "reported_facts": facts,
-            "interpretations": [
-                "Higher benchmark rates usually raise the marginal cost of floating credit while supporting saver yields over time."
-            ],
-            "hypothetical_scenarios": [
-                "Hypothetical lender pass-through: If a lender raised a ₹5,00,000 60-month loan from 8.50% to 8.75%, use Member 4's EMI calculator to inspect exact EMI and interest differences."
-            ],
-            "missing_evidence_note": None,
-        }
-
-    # Generic grounded offline template for all other articles
+    # Generic grounded offline template driven dynamically by article fields & topic
     return {
         "what_happened": loc["excerpt"],
         "why_it_happened": f"This development sits under the {article.primary_topic.replace('_', ' ')} theme and reflects the facts reported in the linked summary.",
@@ -354,7 +235,7 @@ async def get_or_generate_explanation(
 
 def build_perspectives(article: Article, lang: str = "en") -> List[Dict[str, Any]]:
     """One News, Multiple Perspectives interactive cards (never modifies saved user profile)."""
-    if article.id == 123 or article.primary_topic == "interest_rates":
+    if article.primary_topic == "interest_rates":
         return [
             {
                 "id": "education_borrower",
@@ -563,7 +444,7 @@ def compute_personalized_impact(
             "default_payload": {"principal": 500000, "annual_rate": 8.5, "months": 60, "rate_change": 0.25},
             "route": "/calculators/emi?rate=8.5&change=0.25",
         }
-        if article.id == 123 or article.primary_topic == "interest_rates"
+        if article.primary_topic == "interest_rates"
         else {
             "type": "expense-impact",
             "title": "Test ₹4,000 Monthly Petrol Expense (+5%, +10%, +15%)",

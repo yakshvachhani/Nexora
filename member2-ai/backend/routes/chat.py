@@ -12,10 +12,17 @@ from backend.database import get_db
 from backend.models.ai_models import ChatMessage, ChatSession, SavedAnswer
 from backend.schemas.ai_schemas import ChatRequest, SaveAnswerRequest, VerifiedUser
 from backend.schemas.common import AppError, ok_response
+from backend.services.ai_provider import get_provider_status
 from backend.services.chat_service import handle_chat_message
 from backend.services.service_clients import get_current_user
 
 router = APIRouter(prefix="/chat", tags=["Ask SmartMoney Chat"])
+
+
+@router.get("/status")
+def chat_provider_status():
+    """Return active free/configured AI provider info (never exposes API keys)."""
+    return ok_response(data=get_provider_status())
 
 
 @router.post("")

@@ -167,12 +167,83 @@ function stopSpeak() {
   if ('speechSynthesis' in window) window.speechSynthesis.cancel();
 }
 
+function getSelectedArticleId() {
+  try {
+    const raw = sessionStorage.getItem('sm_selected_article_id');
+    const num = Number(raw);
+    return Number.isInteger(num) && num > 0 ? num : null;
+  } catch {
+    return null;
+  }
+}
+
+function setSelectedArticleId(id) {
+  try {
+    if (Number.isInteger(Number(id)) && Number(id) > 0) {
+      sessionStorage.setItem('sm_selected_article_id', String(Number(id)));
+    } else {
+      sessionStorage.removeItem('sm_selected_article_id');
+    }
+  } catch {
+    /* ignore storage errors */
+  }
+}
+
+function getSelectedLiveArticle() {
+  try {
+    const raw = sessionStorage.getItem('sm_selected_live_article');
+    if (!raw) return null;
+    const obj = JSON.parse(raw);
+    return obj && obj.title ? obj : null;
+  } catch {
+    return null;
+  }
+}
+
+function setSelectedLiveArticle(art) {
+  try {
+    if (art && art.title) {
+      sessionStorage.setItem('sm_selected_live_article', JSON.stringify({
+        id: art.id,
+        title: art.title,
+        excerpt: art.excerpt || '',
+        source_name: art.source?.name || art.source_name || 'Live Source',
+        topic: art.primary_topic || art.topic || 'stock_market',
+        sentiment: art.sentiment || 'neutral',
+        canonical_url: art.canonical_url || '',
+        published_at: art.published_at || '',
+      }));
+      sessionStorage.removeItem('sm_selected_article_id');
+    } else {
+      sessionStorage.removeItem('sm_selected_live_article');
+    }
+  } catch {
+    /* ignore storage errors */
+  }
+}
+
+function clearSelectedArticles() {
+  try {
+    sessionStorage.removeItem('sm_selected_article_id');
+    sessionStorage.removeItem('sm_selected_live_article');
+  } catch {
+    /* ignore */
+  }
+}
+
 function parseRoute() {
   const path = window.location.pathname.replace(/\/+$/, '') || '/news';
   const newsMatch = path.match(/^\/news\/(\d+)$/);
   if (newsMatch) return { view: 'detail', articleId: Number(newsMatch[1]) };
   const impactMatch = path.match(/^\/impact\/(\d+)$/);
   if (impactMatch) return { view: 'impact', articleId: Number(impactMatch[1]) };
+  if (path === '/impact') {
+    const dbId = getSelectedArticleId();
+    if (dbId) return { view: 'impact', articleId: dbId };
+    const liveArt = getSelectedLiveArticle();
+    if (liveArt) return { view: 'impact_live', liveArticle: liveArt };
+    return { view: 'impact', articleId: null };
+  }
   if (path === '/chat') return { view: 'chat' };
   if (path === '/scam-detector') return { view: 'scam' };
   return { view: 'news' };
@@ -204,96 +275,181 @@ function badgeClassForRelevance(rel) {
 }
 
 /* --------------------------------------------------------------------------
- * View 1: /news (Briefing, Search, Filters, Cards, Compare 2 Articles)
+ * View 1: /news (Live Real-Time RSS Newsroom + Demo Scenarios + Compare)
  * -------------------------------------------------------------------------- */
+function openLiveExplainModal(context, dict, lang, art, signal) {
+  const backdrop = el('div', { className: 'sm-ai-modal-backdrop' });
+  const bodySlot = el('div', {}, [el('div', { className: 'sm-ai-skeleton' })]);
+
+  function closeModal() {
+    window.removeEventListener('keydown', onEsc);
+    backdrop.remove();
+  }
+  function onEsc(e) {
+    if (e.key === 'Escape') closeModal();
+  }
+  backdrop.addEventListener('click', (e) => {
+    if (e.target === backdrop) closeModal();
+  });
+  window.addEventListener('keydown', onEsc);
+
+  const modal = el('div', { className: 'sm-ai-modal' }, [
+    el('div', { className: 'sm-ai-header', style: 'margin-bottom: 12px;' }, [
+      el('div', {}, [
+        el('div', { className: 'sm-ai-meta-row', style: 'margin-bottom: 6px;' }, [
+          el('span', {
+            className: `sm-ai-badge ${art.source?.trust_tier === 'official' ? 'sm-ai-badge-official' : 'sm-ai-badge-live'}`,
+            textContent: art.source?.trust_tier === 'official' ? 'OFFICIAL RBI' : 'LIVE NEWS',
+          }),
+          el('span', { className: 'sm-ai-badge sm-ai-badge-topic', textContent: String(art.primary_topic || '').replace(/_/g, ' ') }),
+          el('span', { className: 'sm-ai-small', textContent: `${art.source?.name || 'Source'} • ${formatIST(art.published_at)}` }),
+        ]),
+        el('h2', { className: 'sm-ai-h2', textContent: art.title }),
+      ]),
+      el('button', {
+        className: 'sm-ai-btn',
+        textContent: '× Close',
+        onClick: closeModal,
+      }),
+    ]),
+    bodySlot,
+    el('div', { className: 'sm-ai-header-actions', style: 'margin-top: 16px; border-top: 1px solid #DFE8E2; padding-top: 12px;' }, [
+      el('a', {
+        className: 'sm-ai-btn sm-ai-btn-primary',
+        href: art.canonical_url,
+        target: '_blank',
+        rel: 'noopener noreferrer',
+        textContent: 'Read Original Source ↗',
+        style: 'text-decoration: none;',
+      }),
+      el('button', {
+        className: 'sm-ai-btn',
+        textContent: t(dict, 'ask_smartmoney'),
+        onClick: () => {
+          closeModal();
+          const prompt = `Explain this news headline simply: "${art.title}"`;
+          if (context?.openChat) context.openChat({ type: 'general', id: null, prompt });
+          else navigate(context, '/chat');
+        },
+      }),
+    ]),
+  ]);
+
+  backdrop.appendChild(modal);
+  document.body.appendChild(backdrop);
+
+  callApi(context, '/news/live/explain', {
+    method: 'POST',
+    body: JSON.stringify({
+      title: art.title,
+      excerpt: art.excerpt || '',
+      source_name: art.source?.name || 'Live Source',
+      topic: art.primary_topic || 'stock_market',
+      sentiment: art.sentiment || 'neutral',
+      canonical_url: art.canonical_url,
+      language: lang,
+    }),
+  }, signal)
+    .then((res) => {
+      const ex = res?.explanation || {};
+      bodySlot.replaceChildren(
+        el('div', { className: 'sm-ai-meta-row', style: 'margin-bottom: 12px;' }, [
+          el('span', { className: 'sm-ai-provider-pill', textContent: `Provider: ${res?.is_fallback ? 'Free Live Explainer' : res?.provider}` }),
+        ]),
+        ex.ai_narrative
+          ? el('div', { className: 'sm-ai-card', style: 'margin-bottom: 12px; background: #F5FBF8;' }, [
+              el('h3', { className: 'sm-ai-h3', textContent: 'AI Summary' }),
+              el('p', { className: 'sm-ai-muted', style: 'white-space: pre-wrap; margin: 6px 0 0;', textContent: ex.ai_narrative }),
+            ])
+          : null,
+        el('div', { className: 'sm-ai-grid-3' }, [
+          el('div', { className: 'sm-ai-fact-box' }, [
+            el('h3', { className: 'sm-ai-h3', textContent: t(dict, 'reported_facts') }),
+            el('ul', { className: 'sm-ai-list' }, (ex.reported_facts || []).map((f) => el('li', { textContent: f }))),
+          ]),
+          el('div', { className: 'sm-ai-interp-box' }, [
+            el('h3', { className: 'sm-ai-h3', textContent: t(dict, 'interpretations') }),
+            el('ul', { className: 'sm-ai-list' }, (ex.interpretations || []).map((f) => el('li', { textContent: f }))),
+          ]),
+          el('div', { className: 'sm-ai-hypo-box' }, [
+            el('h3', { className: 'sm-ai-h3', textContent: t(dict, 'hypothetical_scenarios') }),
+            el('ul', { className: 'sm-ai-list' }, (ex.hypothetical_scenarios || []).map((f) => el('li', { textContent: f }))),
+          ]),
+        ]),
+        el('div', { className: 'sm-ai-spacer' }),
+        el('div', { className: 'sm-ai-grid-2' }, [
+          el('div', { className: 'sm-ai-kpi' }, [
+            el('div', { className: 'sm-ai-kpi-label', textContent: t(dict, 'key_numbers') }),
+            el('div', { style: 'display: grid; gap: 6px; margin-top: 8px;' }, (ex.key_numbers || []).map((n) =>
+              el('div', { className: 'sm-ai-small' }, [
+                el('strong', { textContent: `${n.label}: ` }),
+                document.createTextNode(n.value || ''),
+              ]),
+            )),
+          ]),
+          el('div', { className: 'sm-ai-kpi' }, [
+            el('div', { className: 'sm-ai-kpi-label', textContent: t(dict, 'key_terms') }),
+            el('ul', { className: 'sm-ai-list', style: 'margin-top: 6px;' }, (ex.key_terms || []).map((d) =>
+              el('li', { className: 'sm-ai-small' }, [
+                el('strong', { textContent: `${d.term}: ` }),
+                document.createTextNode(d.definition || ''),
+              ]),
+            )),
+          ]),
+        ]),
+        el('div', { className: 'sm-ai-spacer' }),
+        el('ul', { className: 'sm-ai-list' }, (ex.uncertainties || []).map((u) => el('li', { className: 'sm-ai-small', textContent: u }))),
+      );
+    })
+    .catch((err) => {
+      if (err.name === 'AbortError') return;
+      bodySlot.replaceChildren(el('div', { className: 'sm-ai-error', textContent: err.message }));
+    });
+}
+
+function sentimentBadge(sentiment) {
+  const s = String(sentiment || 'neutral').toLowerCase();
+  if (s === 'positive') return el('span', { className: 'sm-ai-badge sm-ai-badge-pos', textContent: 'Positive' });
+  if (s === 'caution') return el('span', { className: 'sm-ai-badge sm-ai-badge-caution', textContent: 'Caution' });
+  return el('span', { className: 'sm-ai-badge sm-ai-badge-neutral', textContent: 'Neutral' });
+}
+
 async function renderNewsView(root, state, signal) {
   const { context, dict } = state;
   const lang = state.lang;
 
-  root.replaceChildren(
-    el('div', { className: 'sm-ai-header' }, [
-      el('div', {}, [
-        el('h1', { className: 'sm-ai-h1', textContent: t(dict, 'module_title') }),
-        el('div', { className: 'sm-ai-muted', textContent: 'From financial headlines to verified facts, personal impact, and learning.' }),
-      ]),
-      el('div', { className: 'sm-ai-header-actions' }, [
-        el('button', {
-          className: 'sm-ai-btn',
-          onClick: () => navigate(context, '/chat'),
-          textContent: t(dict, 'ask_smartmoney'),
-        }),
-        el('button', {
-          className: 'sm-ai-btn',
-          onClick: () => navigate(context, '/scam-detector'),
-          textContent: t(dict, 'scam_title'),
-        }),
-      ]),
-    ]),
-    el('div', { className: 'sm-ai-skeleton' }),
-  );
-
-  let dashboard;
-  let categories = [];
-  let feed;
-  try {
-    [dashboard, categories, feed] = await Promise.all([
-      callApi(context, `/dashboard?language=${lang}`, {}, signal),
-      callApi(context, '/categories', {}, signal).catch(() => []),
-      callApi(context, `/news?page=1&page_size=24&language=${lang}&sort=trending`, {}, signal),
-    ]);
-  } catch (err) {
-    if (err.name === 'AbortError') return;
-    root.replaceChildren(
-      el('div', { className: 'sm-ai-error' }, [
-        el('h3', { className: 'sm-ai-h3', textContent: t(dict, 'error_generic') }),
-        el('p', { className: 'sm-ai-muted', textContent: err.message }),
-      ]),
-    );
-    return;
-  }
-
   const filterState = {
+    tab: 'live', // 'live' | 'markets' | 'official' | 'personal_finance' | 'demo'
     search: '',
-    category: '',
     topic: '',
     sort: 'trending',
     compareIds: [],
   };
 
-  const briefingBox = el('section', { className: 'sm-ai-briefing' }, [
-    el('div', { className: 'sm-ai-meta-row' }, [
-      el('span', { className: 'sm-ai-badge sm-ai-badge-lime', textContent: t(dict, 'daily_briefing') }),
-      dashboard?.briefing?.is_demo
-        ? el('span', { className: 'sm-ai-badge sm-ai-badge-demo', textContent: t(dict, 'demo_badge') })
-        : null,
-    ]),
-    el('div', { className: 'sm-ai-spacer' }),
-    el('h2', { className: 'sm-ai-h2', textContent: dashboard?.briefing?.headline || t(dict, 'daily_briefing') }),
-    el('p', { textContent: dashboard?.briefing?.summary || '' }),
-    el(
-      'ul',
-      { className: 'sm-ai-briefing-list' },
-      (dashboard?.briefing?.highlights || []).map((h) => el('li', { textContent: h })),
-    ),
-  ]);
+  let liveItems = [];
+  let demoItems = [];
+  let liveMeta = { fetched_at: null, feeds_ok: 0, feeds_total: 0, is_live: false };
 
+  const liveStatusText = el('span', { className: 'sm-ai-small', textContent: 'Connecting to live Indian financial feeds...' });
+  const refreshBtn = el('button', {
+    className: 'sm-ai-btn',
+    textContent: '↻ Refresh Live News',
+    onClick: () => fetchLive(true),
+  });
+
+  const briefingSlot = el('div');
   const compareSlot = el('div');
-  const gridSlot = el('div', { className: 'sm-ai-grid-3' });
+  const gridSlot = el('div', { className: 'sm-ai-grid-3' }, [
+    el('div', { className: 'sm-ai-skeleton' }),
+    el('div', { className: 'sm-ai-skeleton' }),
+    el('div', { className: 'sm-ai-skeleton' }),
+  ]);
 
   const searchInput = el('input', {
     className: 'sm-ai-input',
     type: 'search',
     placeholder: t(dict, 'search_placeholder'),
   });
-  const catSelect = el('select', { className: 'sm-ai-select' }, [
-    el('option', { value: '', textContent: t(dict, 'all_categories') }),
-    ...categories.map((c) =>
-      el('option', {
-        value: c.slug,
-        textContent: lang === 'hi' ? c.name_hi : (lang === 'gu' ? c.name_gu : c.name_en),
-      }),
-    ),
-  ]);
   const topicSelect = el('select', { className: 'sm-ai-select' }, [
     el('option', { value: '', textContent: t(dict, 'all_topics') }),
     ...[
@@ -307,17 +463,71 @@ async function renderNewsView(root, state, signal) {
     el('option', { value: 'latest', textContent: t(dict, 'sort_latest') }),
   ]);
 
-  let currentItems = feed?.items || [];
+  const tabDefs = [
+    ['live', '● All Live News'],
+    ['markets', 'Markets'],
+    ['official', 'RBI Official'],
+    ['personal_finance', 'Personal Finance'],
+    ['demo', 'Saved News'],
+  ];
+  const tabBtns = [];
+  const tabsBar = el('div', { className: 'sm-ai-tabs' }, tabDefs.map(([key, label]) => {
+    const b = el('button', {
+      className: `sm-ai-tab ${key === filterState.tab ? 'is-active' : ''}`,
+      textContent: label,
+      onClick: () => {
+        filterState.tab = key;
+        tabBtns.forEach((tb) => {
+          tb.btn.className = `sm-ai-tab ${tb.key === filterState.tab ? 'is-active' : ''}`;
+        });
+        if (key === 'demo' && demoItems.length === 0) fetchDemo();
+        renderCards();
+      },
+    });
+    tabBtns.push({ key, btn: b });
+    return b;
+  }));
+
+  function renderBriefing(liveList, dashboardData) {
+    const liveHighlights = (liveList || []).slice(0, 3).map((it) => `${it.title} — ${it.source?.name || 'Live'}`);
+    const fallbackHighlights = dashboardData?.briefing?.highlights || [];
+    const highlights = liveHighlights.length ? liveHighlights : fallbackHighlights;
+    if (!highlights.length) {
+      briefingSlot.replaceChildren();
+      return;
+    }
+    briefingSlot.replaceChildren(
+      el('section', { className: 'sm-ai-briefing' }, [
+        el('div', { className: 'sm-ai-meta-row' }, [
+          el('span', { className: 'sm-ai-badge sm-ai-badge-lime', textContent: t(dict, 'daily_briefing') }),
+          liveHighlights.length
+            ? el('span', { className: 'sm-ai-badge sm-ai-badge-live', textContent: `LIVE • ${liveMeta.feeds_ok}/${liveMeta.feeds_total} feeds` })
+            : el('span', { className: 'sm-ai-badge sm-ai-badge-demo', textContent: t(dict, 'demo_badge') }),
+        ]),
+        el('div', { className: 'sm-ai-spacer' }),
+        el('h2', {
+          className: 'sm-ai-h2',
+          textContent: liveHighlights.length
+            ? 'Today’s Real-Time Indian Financial Snapshot'
+            : (dashboardData?.briefing?.headline || t(dict, 'daily_briefing')),
+        }),
+        el('p', {
+          textContent: liveHighlights.length
+            ? 'Aggregated live from Economic Times, Livemint, RBI official press releases, and Google News India (free RSS, zero paywall).'
+            : (dashboardData?.briefing?.summary || ''),
+        }),
+        el('ul', { className: 'sm-ai-briefing-list' }, highlights.slice(0, 4).map((h) => el('li', { textContent: h }))),
+      ]),
+    );
+  }
 
   function renderComparePanel() {
     if (filterState.compareIds.length === 0) {
       compareSlot.replaceChildren();
       return;
     }
-    const chosen = filterState.compareIds
-      .map((id) => currentItems.find((a) => a.id === id))
-      .filter(Boolean);
-
+    const pool = [...liveItems, ...demoItems];
+    const chosen = filterState.compareIds.map((id) => pool.find((a) => String(a.id) === String(id))).filter(Boolean);
     compareSlot.replaceChildren(
       el('div', { className: 'sm-ai-card', style: 'margin-bottom: 16px; border-color: #13765E;' }, [
         el('div', { className: 'sm-ai-header', style: 'margin-bottom: 10px;' }, [
@@ -335,8 +545,10 @@ async function renderNewsView(root, state, signal) {
         el('div', { className: 'sm-ai-grid-2' }, chosen.map((art) =>
           el('div', { className: 'sm-ai-kpi' }, [
             el('div', { className: 'sm-ai-meta-row' }, [
-              el('span', { className: 'sm-ai-badge sm-ai-badge-topic', textContent: art.primary_topic.replace(/_/g, ' ') }),
-              art.is_demo ? el('span', { className: 'sm-ai-badge sm-ai-badge-demo', textContent: t(dict, 'demo_badge') }) : null,
+              el('span', { className: 'sm-ai-badge sm-ai-badge-topic', textContent: String(art.primary_topic || '').replace(/_/g, ' ') }),
+              art.is_demo
+                ? el('span', { className: 'sm-ai-badge sm-ai-badge-demo', textContent: t(dict, 'demo_badge') })
+                : el('span', { className: 'sm-ai-badge sm-ai-badge-live', textContent: 'LIVE' }),
             ]),
             el('h4', { style: 'margin: 8px 0 4px; font-size: 0.95rem;', textContent: art.title }),
             el('div', { className: 'sm-ai-small', textContent: `${art.source?.name || 'Source'} • ${formatIST(art.published_at)}` }),
@@ -347,129 +559,261 @@ async function renderNewsView(root, state, signal) {
     );
   }
 
+  function filteredItems() {
+    let sourceList = [];
+    if (filterState.tab === 'demo') {
+      sourceList = [...demoItems];
+    } else {
+      sourceList = [...liveItems];
+      if (filterState.tab === 'markets') sourceList = sourceList.filter((i) => i.category_slug === 'markets');
+      if (filterState.tab === 'official') sourceList = sourceList.filter((i) => i.source?.trust_tier === 'official');
+      if (filterState.tab === 'personal_finance') sourceList = sourceList.filter((i) => i.category_slug === 'personal_finance');
+    }
+
+    if (filterState.topic) {
+      sourceList = sourceList.filter((i) => i.primary_topic === filterState.topic);
+    }
+    if (filterState.search) {
+      const q = filterState.search.toLowerCase();
+      sourceList = sourceList.filter((i) =>
+        String(i.title || '').toLowerCase().includes(q)
+        || String(i.excerpt || '').toLowerCase().includes(q)
+        || String(i.source?.name || '').toLowerCase().includes(q)
+        || String(i.primary_topic || '').replace(/_/g, ' ').includes(q),
+      );
+    }
+    if (filterState.sort === 'latest') {
+      sourceList.sort((a, b) => new Date(b.published_at || 0) - new Date(a.published_at || 0));
+    }
+    return sourceList;
+  }
+
   function renderCards() {
-    if (!currentItems.length) {
+    const items = filteredItems();
+    if (!items.length) {
       gridSlot.replaceChildren(
         el('div', { className: 'sm-ai-empty', style: 'grid-column: 1 / -1;' }, [
-          el('p', { className: 'sm-ai-muted', textContent: t(dict, 'empty_news') }),
+          el('p', { className: 'sm-ai-muted', textContent: filterState.tab === 'demo' && demoItems.length === 0 ? 'Loading demo scenarios...' : t(dict, 'empty_news') }),
+          el('button', {
+            className: 'sm-ai-btn',
+            textContent: 'Reset Filters',
+            onClick: () => {
+              filterState.search = '';
+              filterState.topic = '';
+              searchInput.value = '';
+              topicSelect.value = '';
+              renderCards();
+            },
+          }),
         ]),
       );
       return;
     }
 
     gridSlot.replaceChildren(
-      ...currentItems.map((art) => {
-        const isCompared = filterState.compareIds.includes(art.id);
+      ...items.map((art) => {
+        const isLive = Boolean(art.is_live && !art.is_demo);
+        const isOfficial = art.source?.trust_tier === 'official';
+        const isCompared = filterState.compareIds.includes(String(art.id));
+        const thumb = isLive && art.image_url
+          ? el('img', {
+              className: 'sm-ai-card-thumb',
+              src: art.image_url,
+              alt: art.title,
+              loading: 'lazy',
+              onError: (e) => { e.currentTarget.style.display = 'none'; },
+            })
+          : null;
+
         return el('article', { className: 'sm-ai-card sm-ai-card-hover sm-ai-news-card' }, [
+          thumb,
           el('div', { className: 'sm-ai-meta-row' }, [
-            art.is_demo ? el('span', { className: 'sm-ai-badge sm-ai-badge-demo', textContent: t(dict, 'demo_badge') }) : null,
-            el('span', { className: 'sm-ai-badge sm-ai-badge-topic', textContent: art.primary_topic.replace(/_/g, ' ') }),
-            el('span', { className: 'sm-ai-small', textContent: `${art.reading_time_minutes} ${t(dict, 'reading_time')}` }),
+            art.is_demo
+              ? el('span', { className: 'sm-ai-badge sm-ai-badge-demo', textContent: t(dict, 'demo_badge') })
+              : el('span', {
+                  className: `sm-ai-badge ${isOfficial ? 'sm-ai-badge-official' : 'sm-ai-badge-live'}`,
+                  textContent: isOfficial ? 'OFFICIAL RBI' : 'LIVE',
+                }),
+            isLive ? sentimentBadge(art.sentiment) : null,
+            el('span', { className: 'sm-ai-badge sm-ai-badge-topic', textContent: String(art.primary_topic || '').replace(/_/g, ' ') }),
           ]),
           el('h3', { className: 'sm-ai-h3', textContent: art.title }),
-          el('p', { className: 'sm-ai-muted', style: 'margin: 0;', textContent: art.excerpt }),
+          el('p', { className: 'sm-ai-muted', style: 'margin: 0; font-size: 0.85rem;', textContent: art.excerpt }),
           el('div', { className: 'sm-ai-small', textContent: `${art.source?.name || t(dict, 'source_label')} • ${formatIST(art.published_at)}` }),
           el('div', { className: 'sm-ai-card-actions' }, [
             el('button', {
               className: 'sm-ai-btn sm-ai-btn-primary',
               textContent: t(dict, 'read_explainer'),
-              onClick: () => navigate(context, `/news/${art.id}`),
+              onClick: () => {
+                if (isLive) openLiveExplainModal(context, dict, lang, art, signal);
+                else {
+                  setSelectedArticleId(art.id);
+                  navigate(context, `/news/${art.id}`);
+                }
+              },
             }),
             el('button', {
               className: 'sm-ai-btn',
               textContent: t(dict, 'my_impact'),
-              onClick: () => navigate(context, `/impact/${art.id}`),
+              onClick: () => {
+                if (isLive) {
+                  setSelectedLiveArticle(art);
+                  navigate(context, '/impact');
+                } else {
+                  setSelectedLiveArticle(null);
+                  setSelectedArticleId(art.id);
+                  navigate(context, `/impact/${art.id}`);
+                }
+              },
             }),
+            isLive
+              ? el('a', {
+                  className: 'sm-ai-btn',
+                  href: art.canonical_url,
+                  target: '_blank',
+                  rel: 'noopener noreferrer',
+                  textContent: 'Original ↗',
+                  style: 'text-decoration: none;',
+                })
+              : null,
             el('button', {
               className: `sm-ai-btn ${isCompared ? 'sm-ai-btn-active' : ''}`,
               textContent: isCompared ? 'Selected' : 'Compare',
               onClick: () => {
-                if (filterState.compareIds.includes(art.id)) {
-                  filterState.compareIds = filterState.compareIds.filter((x) => x !== art.id);
+                const sid = String(art.id);
+                if (filterState.compareIds.includes(sid)) {
+                  filterState.compareIds = filterState.compareIds.filter((x) => x !== sid);
                 } else if (filterState.compareIds.length < 2) {
-                  filterState.compareIds.push(art.id);
+                  filterState.compareIds.push(sid);
                 } else {
-                  filterState.compareIds = [filterState.compareIds[1], art.id];
+                  filterState.compareIds = [filterState.compareIds[1], sid];
                 }
                 renderComparePanel();
                 renderCards();
               },
             }),
-            el('button', {
-              className: 'sm-ai-btn',
-              textContent: art.is_bookmarked ? t(dict, 'bookmarked') : t(dict, 'bookmark'),
-              onClick: async (e) => {
-                try {
-                  await callApi(context, '/bookmarks', {
-                    method: 'POST',
-                    body: JSON.stringify({ article_id: art.id }),
-                  });
-                  art.is_bookmarked = true;
-                  e.currentTarget.textContent = t(dict, 'bookmarked');
-                  notify(context, 'Article bookmarked.', 'success');
-                } catch (err) {
-                  notify(context, err.message || 'Sign in required to bookmark.', 'error');
-                }
-              },
-            }),
+            !isLive
+              ? el('button', {
+                  className: 'sm-ai-btn',
+                  textContent: art.is_bookmarked ? t(dict, 'bookmarked') : t(dict, 'bookmark'),
+                  onClick: async (e) => {
+                    try {
+                      await callApi(context, '/bookmarks', {
+                        method: 'POST',
+                        body: JSON.stringify({ article_id: art.id }),
+                      });
+                      art.is_bookmarked = true;
+                      e.currentTarget.textContent = t(dict, 'bookmarked');
+                      notify(context, 'Article bookmarked.', 'success');
+                    } catch (err) {
+                      notify(context, err.message || 'Sign in required to bookmark.', 'error');
+                    }
+                  },
+                })
+              : null,
           ]),
         ]);
       }),
     );
   }
 
-  async function reloadList() {
-    const params = new URLSearchParams({
-      page: '1',
-      page_size: '24',
-      language: lang,
-      sort: filterState.sort,
-    });
-    if (filterState.search) params.set('search', filterState.search);
-    if (filterState.category) params.set('category', filterState.category);
-    if (filterState.topic) params.set('topic', filterState.topic);
-    try {
-      const next = await callApi(context, `/news?${params.toString()}`, {}, signal);
-      currentItems = next?.items || [];
-      renderCards();
-    } catch (err) {
-      if (err.name !== 'AbortError') notify(context, err.message, 'error');
-    }
-  }
-
   let debounceTimer = null;
   searchInput.addEventListener('input', () => {
     filterState.search = searchInput.value.trim();
     clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(reloadList, 250);
+    debounceTimer = setTimeout(renderCards, 150);
   });
-  catSelect.addEventListener('change', () => { filterState.category = catSelect.value; reloadList(); });
-  topicSelect.addEventListener('change', () => { filterState.topic = topicSelect.value; reloadList(); });
-  sortSelect.addEventListener('change', () => { filterState.sort = sortSelect.value; reloadList(); });
+  topicSelect.addEventListener('change', () => { filterState.topic = topicSelect.value; renderCards(); });
+  sortSelect.addEventListener('change', () => { filterState.sort = sortSelect.value; renderCards(); });
 
-  renderCards();
-
+  // Render full shell IMMEDIATELY — never stall on a blank green box!
   root.replaceChildren(
     el('div', { className: 'sm-ai-header' }, [
       el('div', {}, [
         el('h1', { className: 'sm-ai-h1', textContent: t(dict, 'module_title') }),
-        el('div', { className: 'sm-ai-muted', textContent: 'Article 123 demo scenario ready in English, Hindi, and Gujarati.' }),
+        el('div', { className: 'sm-ai-muted', textContent: 'Real-time Indian market headlines, RBI official releases, structured explainers & personal impact.' }),
       ]),
       el('div', { className: 'sm-ai-header-actions' }, [
-        el('button', {
-          className: 'sm-ai-btn sm-ai-btn-primary',
-          textContent: 'Open Article #123',
-          onClick: () => navigate(context, '/news/123'),
-        }),
         el('button', { className: 'sm-ai-btn', textContent: t(dict, 'chat_title'), onClick: () => navigate(context, '/chat') }),
         el('button', { className: 'sm-ai-btn', textContent: t(dict, 'scam_title'), onClick: () => navigate(context, '/scam-detector') }),
       ]),
     ]),
-    briefingBox,
-    el('div', { className: 'sm-ai-toolbar' }, [searchInput, catSelect, topicSelect, sortSelect]),
+    el('div', { className: 'sm-ai-live-bar' }, [
+      el('div', { style: 'display: flex; align-items: center; gap: 6px; flex-wrap: wrap;' }, [
+        el('span', { className: 'sm-ai-live-dot' }),
+        el('strong', { style: 'font-size: 0.85rem;', textContent: 'Live Free Financial Feed' }),
+        liveStatusText,
+      ]),
+      refreshBtn,
+    ]),
+    briefingSlot,
+    tabsBar,
+    el('div', { className: 'sm-ai-toolbar', style: 'grid-template-columns: 2fr 1fr 1fr;' }, [searchInput, topicSelect, sortSelect]),
     compareSlot,
     gridSlot,
   );
+
+  let dashboardCache = null;
+
+  async function fetchLive(force = false) {
+    refreshBtn.disabled = true;
+    refreshBtn.textContent = force ? 'Refreshing...' : 'Loading...';
+    try {
+      const data = await callApi(
+        context,
+        `/news/live?language=${lang}&limit=36${force ? '&refresh=true' : ''}`,
+        {},
+        signal,
+      );
+      liveItems = data?.items || [];
+      liveMeta = {
+        fetched_at: data?.fetched_at,
+        feeds_ok: data?.feeds_ok || 0,
+        feeds_total: data?.feeds_total || 0,
+        is_live: Boolean(data?.is_live),
+      };
+      liveStatusText.textContent = liveMeta.is_live
+        ? `• ${liveMeta.feeds_ok}/${liveMeta.feeds_total} sources active • ${liveItems.length} stories • Updated ${formatIST(liveMeta.fetched_at)}`
+        : '• Live RSS temporarily unreachable — showing demo scenarios.';
+      if (!liveMeta.is_live && demoItems.length) {
+        filterState.tab = 'demo';
+      }
+      renderBriefing(liveItems, dashboardCache);
+      renderCards();
+      if (force) notify(context, `Live feed refreshed (${liveItems.length} stories).`, 'success');
+    } catch (err) {
+      if (err.name === 'AbortError') return;
+      liveStatusText.textContent = `• Live feed error: ${err.message}`;
+      if (filterState.tab === 'live' && demoItems.length) {
+        filterState.tab = 'demo';
+        renderCards();
+      }
+    } finally {
+      refreshBtn.disabled = false;
+      refreshBtn.textContent = '↻ Refresh Live News';
+    }
+  }
+
+  async function fetchDemo() {
+    try {
+      const [dash, feed] = await Promise.all([
+        callApi(context, `/dashboard?language=${lang}`, {}, signal).catch(() => null),
+        callApi(context, `/news?page=1&page_size=24&language=${lang}&sort=trending`, {}, signal).catch(() => ({ items: [] })),
+      ]);
+      dashboardCache = dash;
+      demoItems = feed?.items || [];
+      renderBriefing(liveItems, dashboardCache);
+      if (filterState.tab === 'demo' || (!liveMeta.is_live && demoItems.length)) {
+        renderCards();
+      }
+    } catch {
+      /* non-fatal: live news stays visible */
+    }
+  }
+
+  // Kick off live feed AND demo DB scenarios independently (non-blocking!)
+  fetchLive(false);
+  fetchDemo();
 
   return () => clearTimeout(debounceTimer);
 }
@@ -495,12 +839,16 @@ async function renderDetailView(root, state, articleId, signal) {
         related_topic_articles: [],
       })),
     ]);
+    setSelectedArticleId(articleId);
   } catch (err) {
     if (err.name === 'AbortError') return;
+    if (err.status === 404 && getSelectedArticleId() === Number(articleId)) {
+      setSelectedArticleId(null);
+    }
     root.replaceChildren(
       el('div', { className: 'sm-ai-error' }, [
-        el('h3', { className: 'sm-ai-h3', textContent: t(dict, 'error_generic') }),
-        el('p', { textContent: err.message }),
+        el('h3', { className: 'sm-ai-h3', textContent: err.status === 404 ? 'Article Not Available' : t(dict, 'error_generic') }),
+        el('p', { textContent: err.status === 404 ? 'This article could not be found. Please choose another article from Financial News.' : err.message }),
         el('button', { className: 'sm-ai-btn', textContent: t(dict, 'back_to_news'), onClick: () => navigate(context, '/news') }),
       ]),
     );
@@ -682,7 +1030,10 @@ async function renderDetailView(root, state, articleId, signal) {
         el('button', {
           className: 'sm-ai-btn sm-ai-btn-primary',
           textContent: t(dict, 'my_impact'),
-          onClick: () => navigate(context, `/impact/${article.id}`),
+          onClick: () => {
+            setSelectedArticleId(article.id);
+            navigate(context, `/impact/${article.id}`);
+          },
         }),
         el('button', {
           className: 'sm-ai-btn',
@@ -710,6 +1061,23 @@ async function renderDetailView(root, state, articleId, signal) {
             notify(context, 'Article link copied.', 'success');
           },
         }),
+        el('button', {
+          className: 'sm-ai-btn',
+          textContent: article.is_bookmarked ? t(dict, 'bookmarked') : t(dict, 'bookmark'),
+          onClick: async (e) => {
+            try {
+              await callApi(context, '/bookmarks', {
+                method: 'POST',
+                body: JSON.stringify({ article_id: article.id }),
+              });
+              article.is_bookmarked = true;
+              e.currentTarget.textContent = t(dict, 'bookmarked');
+              notify(context, 'Article bookmarked.', 'success');
+            } catch (err) {
+              notify(context, err.message || 'Sign in required to bookmark.', 'error');
+            }
+          },
+        }),
       ]),
     ]),
     diffBar,
@@ -735,9 +1103,410 @@ async function renderDetailView(root, state, articleId, signal) {
 /* --------------------------------------------------------------------------
  * View 3: /impact/:articleId (Perspectives, Member 4 Calc, Surat Impact)
  * -------------------------------------------------------------------------- */
+async function renderImpactPickerView(root, state, signal) {
+  const { context, dict } = state;
+  const lang = state.lang;
+  let pickerTab = 'live'; // 'live' | 'saved'
+  let liveItems = [];
+  let savedItems = [];
+  let query = '';
+
+  const searchBox = el('input', {
+    className: 'sm-ai-input',
+    type: 'search',
+    placeholder: 'Search financial news articles to analyze...',
+    style: 'max-width: 440px;',
+  });
+  const listSlot = el('div', { className: 'sm-ai-grid-2' }, [
+    el('div', { className: 'sm-ai-skeleton' }),
+    el('div', { className: 'sm-ai-skeleton' }),
+  ]);
+
+  const tabBtns = [];
+  const tabsEl = el('div', { className: 'sm-ai-tabs', style: 'margin: 0;' }, [
+    ['live', '● Live Real-Time News'],
+    ['saved', 'Saved Database News'],
+  ].map(([key, label]) => {
+    const b = el('button', {
+      type: 'button',
+      className: `sm-ai-tab ${key === pickerTab ? 'is-active' : ''}`,
+      textContent: label,
+      onClick: () => {
+        pickerTab = key;
+        tabBtns.forEach((tb) => {
+          tb.btn.className = `sm-ai-tab ${tb.key === pickerTab ? 'is-active' : ''}`;
+        });
+        paintList();
+      },
+    });
+    tabBtns.push({ key, btn: b });
+    return b;
+  }));
+
+  function paintList() {
+    let items = pickerTab === 'live' ? liveItems : savedItems;
+    if (query) {
+      const q = query.toLowerCase();
+      items = items.filter((a) =>
+        String(a.title || '').toLowerCase().includes(q)
+        || String(a.excerpt || '').toLowerCase().includes(q)
+        || String(a.primary_topic || '').replace(/_/g, ' ').includes(q)
+        || String(a.source?.name || '').toLowerCase().includes(q),
+      );
+    }
+    if (!items.length) {
+      listSlot.replaceChildren(
+        el('div', { className: 'sm-ai-empty', style: 'grid-column: 1 / -1;' }, [
+          el('p', {
+            className: 'sm-ai-muted',
+            textContent: pickerTab === 'live'
+              ? 'No matching live news articles available right now. Try refreshing or switch to Saved Database News.'
+              : 'No saved financial news articles matched your search.',
+          }),
+          el('button', {
+            type: 'button',
+            className: 'sm-ai-btn',
+            textContent: 'Open Financial News',
+            onClick: () => navigate(context, '/news'),
+          }),
+        ]),
+      );
+      return;
+    }
+
+    listSlot.replaceChildren(
+      ...items.slice(0, 12).map((art) => {
+        const isLive = pickerTab === 'live';
+        return el('article', { className: 'sm-ai-card sm-ai-card-hover sm-ai-news-card' }, [
+          el('div', { className: 'sm-ai-meta-row' }, [
+            isLive
+              ? el('span', { className: 'sm-ai-badge sm-ai-badge-live', textContent: 'LIVE' })
+              : (art.is_demo ? el('span', { className: 'sm-ai-badge sm-ai-badge-demo', textContent: t(dict, 'demo_badge') }) : null),
+            el('span', { className: 'sm-ai-badge sm-ai-badge-topic', textContent: String(art.primary_topic || '').replace(/_/g, ' ') }),
+          ]),
+          el('h3', { className: 'sm-ai-h3', textContent: art.title }),
+          el('div', { className: 'sm-ai-small', textContent: `${art.source?.name || 'Source'} • ${formatIST(art.published_at)}` }),
+          el('div', { className: 'sm-ai-card-actions' }, [
+            el('button', {
+              type: 'button',
+              className: 'sm-ai-btn sm-ai-btn-primary',
+              textContent: 'Analyze My Impact →',
+              onClick: () => {
+                if (isLive) {
+                  setSelectedLiveArticle(art);
+                  navigate(context, '/impact');
+                } else {
+                  setSelectedLiveArticle(null);
+                  setSelectedArticleId(art.id);
+                  navigate(context, `/impact/${art.id}`);
+                }
+              },
+            }),
+            !isLive
+              ? el('button', {
+                  type: 'button',
+                  className: 'sm-ai-btn',
+                  textContent: t(dict, 'read_explainer'),
+                  onClick: () => navigate(context, `/news/${art.id}`),
+                })
+              : null,
+          ]),
+        ]);
+      }),
+    );
+  }
+
+  searchBox.addEventListener('input', () => {
+    query = searchBox.value.trim();
+    paintList();
+  });
+
+  root.replaceChildren(
+    el('div', { className: 'sm-ai-header' }, [
+      el('div', {}, [
+        el('h1', { className: 'sm-ai-h1', textContent: 'My Financial Impact' }),
+        el('div', { className: 'sm-ai-muted', textContent: 'Choose any financial news article below to see personalized wallet, loan, investor & Surat impact.' }),
+      ]),
+      el('button', {
+        type: 'button',
+        className: 'sm-ai-btn',
+        textContent: 'Browse Full News Feed →',
+        onClick: () => navigate(context, '/news'),
+      }),
+    ]),
+    el('div', { className: 'sm-ai-card', style: 'margin-bottom: 16px;' }, [
+      el('div', { style: 'display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px;' }, [
+        tabsEl,
+        searchBox,
+      ]),
+    ]),
+    listSlot,
+  );
+
+  // Load both live RSS news AND saved DB news dynamically (no hardcoded ID, no auto-select!)
+  const livePromise = callApi(context, `/news/live?language=${lang}&limit=16`, {}, signal)
+    .then((d) => {
+      liveItems = d?.items || [];
+      if (pickerTab === 'live') paintList();
+    })
+    .catch(() => {
+      if (pickerTab === 'live') paintList();
+    });
+
+  const savedPromise = callApi(context, `/news?page=1&page_size=24&language=${lang}&sort=latest`, {}, signal)
+    .then((d) => {
+      savedItems = d?.items || [];
+      if (pickerTab === 'saved' || (!liveItems.length && savedItems.length)) paintList();
+    })
+    .catch(() => {
+      if (pickerTab === 'saved') paintList();
+    });
+
+  await Promise.allSettled([livePromise, savedPromise]);
+}
+
+async function renderLiveImpactView(root, state, liveArticle, signal) {
+  const { context, dict } = state;
+  const lang = state.lang;
+  let perspective = 'profile';
+  let personalization = true;
+
+  const calcResultSlot = el('div');
+  const impactSlot = el('div');
+
+  async function runCalc(calcType, payload) {
+    calcResultSlot.replaceChildren(el('div', { className: 'sm-ai-small', textContent: 'Calling Member 4 calculation API...' }));
+    try {
+      const res = await callApi(context, '/impact/calculate', {
+        method: 'POST',
+        body: JSON.stringify({ calc_type: calcType, payload }),
+      }, signal);
+      if (!res?.result) {
+        calcResultSlot.replaceChildren(el('div', { className: 'sm-ai-error', textContent: res?.note || 'Calculator service unavailable.' }));
+        return;
+      }
+      const r = res.result;
+      const badge = res.is_mock
+        ? el('span', { className: 'sm-ai-badge sm-ai-badge-demo', textContent: 'Dev Fixture (Member 4 offline)' })
+        : el('span', { className: 'sm-ai-badge sm-ai-badge-low', textContent: 'Live Member 4 API' });
+      const kpis = calcType === 'expense-impact'
+        ? [
+            ['Original / month', formatINR(r.previous_expense)],
+            ['Revised / month', formatINR(r.new_expense)],
+            ['Monthly Change', formatINR(r.monthly_difference)],
+            ['Annual Change', formatINR(r.annual_difference)],
+          ]
+        : [
+            ['EMI at 8.50%', formatINR(r.previous_emi)],
+            ['EMI at 8.75%', formatINR(r.new_emi)],
+            ['Monthly Diff', formatINR(r.monthly_difference)],
+            ['Annual Diff', formatINR(r.annual_difference)],
+          ];
+      calcResultSlot.replaceChildren(
+        el('div', { style: 'margin-top: 12px;' }, [
+          badge,
+          el('div', { className: 'sm-ai-kpi-grid' }, kpis.map(([lbl, val]) =>
+            el('div', { className: 'sm-ai-kpi' }, [
+              el('div', { className: 'sm-ai-kpi-label', textContent: lbl }),
+              el('div', { className: 'sm-ai-kpi-val', textContent: val }),
+            ]),
+          )),
+        ]),
+      );
+    } catch (err) {
+      if (err.name !== 'AbortError') calcResultSlot.replaceChildren(el('div', { className: 'sm-ai-error', textContent: err.message }));
+    }
+  }
+
+  async function loadImpact() {
+    impactSlot.replaceChildren(el('div', { className: 'sm-ai-skeleton' }));
+    try {
+      const data = await callApi(context, '/news/live/impact', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: liveArticle.title,
+          excerpt: liveArticle.excerpt || '',
+          source_name: liveArticle.source_name || 'Live Source',
+          topic: liveArticle.topic || 'stock_market',
+          sentiment: liveArticle.sentiment || 'neutral',
+          canonical_url: liveArticle.canonical_url || null,
+          language: lang,
+          perspective,
+          personalization,
+        }),
+      }, signal);
+
+      impactSlot.replaceChildren(
+        el('div', { className: 'sm-ai-card' }, [
+          el('div', { className: 'sm-ai-meta-row' }, [
+            el('span', { className: 'sm-ai-badge sm-ai-badge-live', textContent: 'LIVE NEWS' }),
+            el('span', { className: badgeClassForRelevance(data.relevance_label), textContent: `Relevance: ${data.relevance_label}` }),
+            el('span', { className: 'sm-ai-badge sm-ai-badge-info', textContent: `Mode: ${data.personalization_mode}` }),
+          ]),
+          el('h2', { className: 'sm-ai-h2', style: 'margin: 10px 0 6px;', textContent: liveArticle.title }),
+          el('div', { className: 'sm-ai-small', textContent: `${liveArticle.source_name || 'Source'} • ${formatIST(liveArticle.published_at)}` }),
+          data.policy_vs_lender_note
+            ? el('p', { className: 'sm-ai-muted', style: 'margin-top: 10px;', textContent: data.policy_vs_lender_note })
+            : null,
+          data.matched_factors?.length
+            ? el('div', { className: 'sm-ai-small', style: 'margin-top: 8px;', textContent: `Matched preferences: ${data.matched_factors.join(' • ')}` })
+            : null,
+          el('div', { className: 'sm-ai-header-actions', style: 'margin-top: 12px;' }, [
+            el('button', {
+              type: 'button',
+              className: 'sm-ai-btn sm-ai-btn-primary',
+              textContent: t(dict, 'ask_smartmoney'),
+              onClick: () => {
+                const prompt = `Explain the personal financial impact of this news: "${liveArticle.title}"`;
+                if (context?.openChat) context.openChat({ type: 'general', id: null, prompt });
+                else navigate(context, '/chat');
+              },
+            }),
+            el('button', {
+              type: 'button',
+              className: 'sm-ai-btn',
+              textContent: t(dict, 'learn_topic'),
+              onClick: () => navigate(context, `/learn/${data.primary_topic}`),
+            }),
+            el('button', {
+              type: 'button',
+              className: 'sm-ai-btn',
+              textContent: t(dict, 'take_quiz'),
+              onClick: () => navigate(context, `/quiz/${data.primary_topic}`),
+            }),
+            liveArticle.canonical_url
+              ? el('a', {
+                  className: 'sm-ai-btn',
+                  href: liveArticle.canonical_url,
+                  target: '_blank',
+                  rel: 'noopener noreferrer',
+                  textContent: 'Original Source ↗',
+                  style: 'text-decoration: none;',
+                })
+              : null,
+          ]),
+          el('div', { className: 'sm-ai-grid-3', style: 'margin-top: 14px;' }, Object.entries(data.effects_breakdown || {}).map(([k, v]) =>
+            el('div', { className: 'sm-ai-kpi' }, [
+              el('div', { className: 'sm-ai-kpi-label', textContent: k.replace(/_/g, ' ').toUpperCase() }),
+              el('div', { className: 'sm-ai-small', style: 'margin-top: 6px; color: #152F2D;', textContent: String(v) }),
+            ]),
+          )),
+        ]),
+        el('div', { className: 'sm-ai-spacer' }),
+        el('div', { className: 'sm-ai-card' }, [
+          el('h2', { className: 'sm-ai-h2', textContent: t(dict, 'perspectives_title') }),
+          el('p', { className: 'sm-ai-small', textContent: t(dict, 'perspectives_note') }),
+          el('div', { className: 'sm-ai-grid-3', style: 'margin-top: 12px;' }, (data.perspectives || []).map((p) =>
+            el('div', {
+              className: 'sm-ai-card sm-ai-card-hover',
+              style: perspective === p.id ? 'border-color: #103D36; background: #E4F2EA;' : '',
+            }, [
+              el('div', { className: 'sm-ai-meta-row' }, [
+                el('span', { className: badgeClassForRelevance(p.relevance), textContent: p.relevance }),
+                el('h3', { className: 'sm-ai-h3', textContent: p.role_label }),
+              ]),
+              el('p', { className: 'sm-ai-small', style: 'margin: 8px 0 4px;', textContent: p.policy_vs_lender }),
+              el('p', { className: 'sm-ai-muted', style: 'margin: 0 0 10px;', textContent: p.direct_effect }),
+              el('div', { className: 'sm-ai-header-actions' }, [
+                el('button', {
+                  type: 'button',
+                  className: 'sm-ai-btn',
+                  textContent: perspective === p.id ? 'Active' : 'Preview Perspective',
+                  onClick: () => {
+                    perspective = p.id;
+                    loadImpact();
+                  },
+                }),
+                el('button', {
+                  type: 'button',
+                  className: 'sm-ai-btn',
+                  textContent: t(dict, 'open_calculator'),
+                  onClick: () => navigate(context, p.calculator_link),
+                }),
+              ]),
+            ]),
+          )),
+        ]),
+        el('div', { className: 'sm-ai-spacer' }),
+        el('div', { className: 'sm-ai-card' }, [
+          el('h2', { className: 'sm-ai-h2', textContent: t(dict, 'calculator_title') }),
+          el('div', { className: 'sm-ai-header-actions', style: 'margin-top: 8px;' }, [
+            el('button', {
+              type: 'button',
+              className: 'sm-ai-btn sm-ai-btn-primary',
+              textContent: 'EMI: ₹5L / 60m (8.50% → 8.75%)',
+              onClick: () => runCalc('emi', { principal: 500000, annual_rate: 8.5, months: 60, rate_change: 0.25 }),
+            }),
+            ...[5, 10, 15].map((pct) =>
+              el('button', {
+                type: 'button',
+                className: 'sm-ai-btn',
+                textContent: `Expense ₹4,000 (+${pct}%)`,
+                onClick: () => runCalc('expense-impact', { monthly_expense: 4000, percentage_change: pct }),
+              }),
+            ),
+            el('button', {
+              type: 'button',
+              className: 'sm-ai-btn',
+              textContent: 'Open Full Calculator',
+              onClick: () => navigate(context, data.suggested_calculator?.route || '/calculators'),
+            }),
+          ]),
+          calcResultSlot,
+        ]),
+      );
+    } catch (err) {
+      if (err.name !== 'AbortError') impactSlot.replaceChildren(el('div', { className: 'sm-ai-error', textContent: err.message }));
+    }
+  }
+
+  root.replaceChildren(
+    el('div', { className: 'sm-ai-header' }, [
+      el('div', {}, [
+        el('h1', { className: 'sm-ai-h1', textContent: 'My Financial Impact' }),
+        el('div', { className: 'sm-ai-muted', textContent: 'Dynamic analysis for your selected live financial news article.' }),
+      ]),
+      el('div', { className: 'sm-ai-header-actions' }, [
+        el('button', {
+          type: 'button',
+          className: 'sm-ai-btn',
+          textContent: '← Change Article',
+          onClick: () => {
+            clearSelectedArticles();
+            navigate(context, '/impact');
+          },
+        }),
+        el('label', { className: 'sm-ai-btn' }, [
+          el('input', {
+            type: 'checkbox',
+            checked: personalization,
+            onChange: (e) => {
+              personalization = e.target.checked;
+              perspective = 'profile';
+              loadImpact();
+            },
+          }),
+          document.createTextNode(' Personalization'),
+        ]),
+      ]),
+    ]),
+    impactSlot,
+  );
+
+  await loadImpact();
+}
+
 async function renderImpactView(root, state, articleId, signal) {
   const { context, dict } = state;
   const lang = state.lang;
+
+  if (!articleId) {
+    await renderImpactPickerView(root, state, signal);
+    return;
+  }
+
+  setSelectedLiveArticle(null);
+  setSelectedArticleId(articleId);
   let perspective = 'profile';
   let personalization = true;
 
@@ -907,7 +1676,27 @@ async function renderImpactView(root, state, articleId, signal) {
         ]),
       );
     } catch (err) {
-      if (err.name !== 'AbortError') impactSlot.replaceChildren(el('div', { className: 'sm-ai-error', textContent: err.message }));
+      if (err.name === 'AbortError') return;
+      if (err.status === 404) {
+        setSelectedArticleId(null);
+        impactSlot.replaceChildren(
+          el('div', { className: 'sm-ai-card', style: 'text-align: center; padding: 32px 24px;' }, [
+            el('h2', { className: 'sm-ai-h2', textContent: 'Article Not Available' }),
+            el('p', {
+              className: 'sm-ai-muted',
+              style: 'margin: 10px auto 16px; max-width: 500px;',
+              textContent: 'The selected article is no longer available. Please select a financial news article from the Financial News section.',
+            }),
+            el('button', {
+              className: 'sm-ai-btn sm-ai-btn-primary',
+              textContent: 'Browse Financial News',
+              onClick: () => navigate(context, '/news'),
+            }),
+          ]),
+        );
+        return;
+      }
+      impactSlot.replaceChildren(el('div', { className: 'sm-ai-error', textContent: err.message }));
     }
   }
 
@@ -918,7 +1707,16 @@ async function renderImpactView(root, state, articleId, signal) {
         el('div', { className: 'sm-ai-muted', textContent: 'News-to-Wallet impact across roles, calculators, and local economy.' }),
       ]),
       el('div', { className: 'sm-ai-header-actions' }, [
-        el('button', { className: 'sm-ai-btn', textContent: '← Explainer', onClick: () => navigate(context, `/news/${articleId}`) }),
+        el('button', {
+          type: 'button',
+          className: 'sm-ai-btn',
+          textContent: '← Change Article',
+          onClick: () => {
+            clearSelectedArticles();
+            navigate(context, '/impact');
+          },
+        }),
+        el('button', { className: 'sm-ai-btn', textContent: 'Explainer', onClick: () => navigate(context, `/news/${articleId}`) }),
         el('label', { className: 'sm-ai-btn' }, [
           el('input', {
             type: 'checkbox',
@@ -946,9 +1744,63 @@ function createChatWidget(container, context, dict, lang, payload = {}, compact 
   let sessionId = null;
   let saveHistory = true;
   let lastQuestion = '';
+  let activeContextType = payload?.id ? (payload?.type || 'article') : 'general';
+  let activeContextId = payload?.id !== undefined && payload?.id !== null ? String(payload.id) : null;
   const controller = new AbortController();
 
+  function closeDrawer() {
+    if (typeof payload?.onClose === 'function') {
+      payload.onClose();
+    } else if (typeof context?.closeChat === 'function') {
+      context.closeChat();
+    } else if (compact && container) {
+      container.style.display = 'none';
+      container.replaceChildren();
+    }
+  }
+
+  function handleKeyDown(e) {
+    if (e.key === 'Escape' && compact) {
+      closeDrawer();
+    }
+  }
+  if (compact) {
+    window.addEventListener('keydown', handleKeyDown);
+  }
+
   const messagesBox = el('div', { className: 'sm-ai-chat-messages' });
+  const contextBar = el('div');
+
+  function refreshContextBar() {
+    if (activeContextId && activeContextType === 'article') {
+      contextBar.replaceChildren(
+        el('div', { className: 'sm-ai-context-chip' }, [
+          el('span', { textContent: `Context: article #${activeContextId}` }),
+          el('button', {
+            type: 'button',
+            className: 'sm-ai-context-clear',
+            textContent: 'Switch to General',
+            onClick: () => {
+              activeContextType = 'general';
+              activeContextId = null;
+              sessionId = null;
+              refreshContextBar();
+              appendMessage(
+                'assistant',
+                'Switched to General Mode! Ask me about latest news, stocks, SIPs, EMI, taxes, scams, or personal finance.',
+              );
+            },
+          }),
+        ]),
+      );
+    } else {
+      contextBar.replaceChildren(
+        el('div', { style: 'font-size: 0.72rem; opacity: 0.82;', textContent: t(dict, 'chat_general_mode') || 'General Mode' }),
+      );
+    }
+  }
+  refreshContextBar();
+
   const input = el('input', {
     className: 'sm-ai-input',
     type: 'text',
@@ -963,14 +1815,37 @@ function createChatWidget(container, context, dict, lang, payload = {}, compact 
     ]);
     if (role === 'assistant') {
       if (extra.sources?.length) {
-        bubble.appendChild(el('div', { className: 'sm-ai-small', style: 'margin-top: 8px; border-top: 1px solid #DFE8E2; padding-top: 6px;' }, [
+        bubble.appendChild(el('div', { className: 'sm-ai-small', style: 'margin-top: 8px; border-top: 1px solid #DFE8E2; padding-top: 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px;' }, [
           el('strong', { textContent: 'Sources: ' }),
-          ...extra.sources.map((s, idx) =>
-            el('span', {}, [
-              idx > 0 ? document.createTextNode(' • ') : null,
-              document.createTextNode(s.title || s.url || 'Source'),
-            ]),
-          ),
+          ...extra.sources.slice(0, 5).map((s) => {
+            const label = String(s.title || s.url || 'Source').slice(0, 48);
+            if (s.article_id) {
+              return el('button', {
+                type: 'button',
+                className: 'sm-ai-source-chip',
+                textContent: label,
+                onClick: () => navigate(context, `/news/${s.article_id}`),
+              });
+            }
+            if (typeof s.url === 'string' && s.url.startsWith('/')) {
+              return el('button', {
+                type: 'button',
+                className: 'sm-ai-source-chip',
+                textContent: label,
+                onClick: () => navigate(context, s.url),
+              });
+            }
+            if (typeof s.url === 'string' && /^https?:\/\//i.test(s.url)) {
+              return el('a', {
+                className: 'sm-ai-source-chip',
+                href: s.url,
+                target: '_blank',
+                rel: 'noopener noreferrer',
+                textContent: `${label} ↗`,
+              });
+            }
+            return el('span', { className: 'sm-ai-source-chip', textContent: label });
+          }),
         ]));
       }
       bubble.appendChild(el('div', { className: 'sm-ai-meta-row', style: 'margin-top: 8px;' }, [
@@ -1034,8 +1909,8 @@ function createChatWidget(container, context, dict, lang, payload = {}, compact 
           message: clean,
           session_id: sessionId,
           language: lang,
-          context_type: payload?.type || null,
-          context_id: payload?.id !== undefined ? String(payload.id) : null,
+          context_type: activeContextType,
+          context_id: activeContextId,
           save_history: saveHistory,
         }),
       }, controller.signal);
@@ -1077,19 +1952,37 @@ function createChatWidget(container, context, dict, lang, payload = {}, compact 
     el('div', { className: 'sm-ai-chat-head' }, [
       el('div', {}, [
         el('strong', { textContent: t(dict, 'chat_title') }),
-        payload?.id
-          ? el('div', { style: 'font-size: 0.72rem; opacity: 0.85;', textContent: `Context: ${payload.type || 'article'} #${payload.id}` })
+        contextBar,
+      ]),
+      el('div', { className: 'sm-ai-chat-head-actions' }, [
+        el('button', {
+          type: 'button',
+          className: 'sm-ai-btn',
+          style: 'padding: 4px 10px; font-size: 0.75rem;',
+          textContent: t(dict, 'chat_new'),
+          onClick: () => {
+            sessionId = null;
+            activeContextType = 'general';
+            activeContextId = null;
+            refreshContextBar();
+            messagesBox.replaceChildren();
+            appendMessage(
+              'assistant',
+              'Started a new general chat! Ask about today\'s news, stocks, SIPs, EMI, inflation, taxes, or scam safety.',
+            );
+          },
+        }),
+        compact || typeof payload?.onClose === 'function' || typeof context?.closeChat === 'function'
+          ? el('button', {
+              type: 'button',
+              className: 'sm-ai-chat-close',
+              textContent: '×',
+              title: t(dict, 'chat_close') || 'Close chat',
+              'aria-label': t(dict, 'chat_close') || 'Close chat',
+              onClick: closeDrawer,
+            })
           : null,
       ]),
-      el('button', {
-        className: 'sm-ai-btn',
-        style: 'padding: 4px 10px; font-size: 0.75rem;',
-        textContent: t(dict, 'chat_new'),
-        onClick: () => {
-          sessionId = null;
-          messagesBox.replaceChildren();
-        },
-      }),
     ]),
     messagesBox,
     historyToggle,
@@ -1098,9 +1991,9 @@ function createChatWidget(container, context, dict, lang, payload = {}, compact 
 
   appendMessage(
     'assistant',
-    payload?.id
-      ? `Ask me anything about ${payload.type || 'article'} #${payload.id}. I distinguish verified facts from opinions and never invent stock quotes.`
-      : 'Welcome to Ask SmartMoney! Ask about interest rates, inflation, banking, SIPs, IPOs, taxes, or Article 123.',
+    activeContextId
+      ? `Ask me about ${activeContextType} #${activeContextId}, or ask any general question (like "today's news", SIPs, EMI, or stocks). Click "Switch to General" anytime.`
+      : 'Welcome to Ask SmartMoney (Free General Mode)! Ask about today\'s financial news, stocks, SIPs, mutual funds, repo rate, EMI, inflation, taxes, or scam safety.',
   );
 
   if (payload?.prompt) submitMessage(payload.prompt);
@@ -1108,6 +2001,7 @@ function createChatWidget(container, context, dict, lang, payload = {}, compact 
   if (compact) {
     container.replaceChildren(panel);
     return () => {
+      window.removeEventListener('keydown', handleKeyDown);
       controller.abort();
       stopSpeak();
     };
@@ -1162,10 +2056,38 @@ function createChatWidget(container, context, dict, lang, payload = {}, compact 
   }
   loadHistory();
 
+  const providerBadge = el('span', { className: 'sm-ai-provider-pill', textContent: '● Free Live-Grounded AI' });
+  const devGuideSlot = el('div');
+
+  callApi(context, '/chat/status', {}, controller.signal)
+    .then((st) => {
+      if (!st) return;
+      providerBadge.textContent = st.external_llm_connected
+        ? `● ${st.active_label}`
+        : '● Free Live-Grounded Assistant (No Key Needed)';
+      if (!compact && st.free_key_options?.length) {
+        devGuideSlot.replaceChildren(
+          el('details', { className: 'sm-ai-details' }, [
+            el('summary', { textContent: 'Developer: Add Free LLM Key (Optional)' }),
+            el('p', { className: 'sm-ai-small', style: 'margin: 6px 0;', textContent: 'This chatbot already runs 100% free with live RSS news, EMI/SIP calculators & scam checks. To upgrade to open-ended LLM replies at ₹0, add any free key in member2-ai/.env:' }),
+            el('ul', { className: 'sm-ai-list' }, st.free_key_options.map((opt) =>
+              el('li', { className: 'sm-ai-small' }, [
+                el('a', { className: 'sm-ai-link', href: opt.url, target: '_blank', rel: 'noopener noreferrer', textContent: opt.name }),
+                document.createTextNode(` → ${opt.env_var} (${opt.model})`),
+              ]),
+            )),
+          ]),
+        );
+      }
+    })
+    .catch(() => {});
+
   const suggested = [
-    'Explain Article 123 repo rate hike in simple terms.',
-    'What is the difference between a policy rate hike and my bank EMI?',
-    'How does a ₹4,000 petrol bill change if fuel rises 10%?',
+    "Today's latest news",
+    'Latest RBI news',
+    'SIP 5000 for 10 years at 12%',
+    'EMI 500000 at 8.5% for 60 months',
+    'Check scam: CBI digital arrest video call pay now',
     'Tell me about RELIANCE.NS',
   ];
 
@@ -1173,13 +2095,16 @@ function createChatWidget(container, context, dict, lang, payload = {}, compact 
     el('div', { className: 'sm-ai-header' }, [
       el('div', {}, [
         el('h1', { className: 'sm-ai-h1', textContent: t(dict, 'chat_title') }),
-        el('div', { className: 'sm-ai-muted', textContent: t(dict, 'chat_subtitle') }),
+        el('div', { className: 'sm-ai-meta-row', style: 'margin-top: 6px;' }, [
+          providerBadge,
+          el('span', { className: 'sm-ai-muted', textContent: t(dict, 'chat_subtitle') }),
+        ]),
       ]),
       el('button', { className: 'sm-ai-btn', textContent: `← ${t(dict, 'back_to_news')}`, onClick: () => navigate(context, '/news') }),
     ]),
     el('div', { className: 'sm-ai-chat-layout' }, [
       el('aside', { className: 'sm-ai-card' }, [
-        el('h3', { className: 'sm-ai-h3', textContent: 'Suggested Questions' }),
+        el('h3', { className: 'sm-ai-h3', textContent: 'Try Quick Prompts' }),
         el('div', { style: 'display:grid; gap:6px; margin-top:10px;' }, suggested.map((q) =>
           el('button', {
             className: 'sm-ai-btn',
@@ -1188,6 +2113,7 @@ function createChatWidget(container, context, dict, lang, payload = {}, compact 
             onClick: () => submitMessage(q),
           }),
         )),
+        devGuideSlot,
         el('h3', { className: 'sm-ai-h3', textContent: t(dict, 'chat_history'), style: 'margin-top:20px;' }),
         historyList,
       ]),
@@ -1202,8 +2128,136 @@ function createChatWidget(container, context, dict, lang, payload = {}, compact 
 }
 
 /* --------------------------------------------------------------------------
- * View 4: /scam-detector
+ * View 4: /scam-detector (with VS Code-style Tab Auto-Correct & Fuzzy Check)
  * -------------------------------------------------------------------------- */
+const SCAM_DICT = [
+  'millionaire', 'billionaire', 'crorepati', 'lakhpati', 'wealthy', 'course', 'courses',
+  'guaranteed', 'guarantee', 'assured', 'promise', 'promised', 'profit', 'profits',
+  'return', 'returns', 'double', 'triple', 'income', 'salary', 'money', 'investment',
+  'invest', 'investor', 'trading', 'trade', 'trader', 'crypto', 'forex', 'binary',
+  'stock', 'stocks', 'share', 'shares', 'telegram', 'whatsapp', 'channel', 'group',
+  'mentorship', 'mentor', 'coaching', 'workshop', 'webinar', 'masterclass', 'program',
+  'signals', 'signal', 'secret', 'formula', 'strategy', 'password', 'passcode', 'account',
+  'blocked', 'block', 'suspended', 'suspend', 'expired', 'expire', 'verify', 'verification',
+  'update', 'urgent', 'urgency', 'immediately', 'instant', 'today', 'tonight', 'arrest',
+  'digital', 'police', 'customs', 'parcel', 'courier', 'laundering', 'warrant', 'officer',
+  'deposit', 'withdraw', 'withdrawal', 'transfer', 'payment', 'refund', 'reward', 'cashback',
+  'bonus', 'lottery', 'winner', 'prize', 'commission', 'registration', 'processing',
+  'clearance', 'advance', 'month', 'months', 'week', 'weeks', 'daily', 'overnight', 'quick',
+  'quickly', 'fast', 'easy', 'join', 'joining', 'enroll', 'limited', 'seats', 'slots',
+  'exclusive', 'premium', 'receive', 'credit', 'debit', 'banking', 'loan', 'approval',
+  'approved', 'offer', 'aadhaar', 'download', 'install', 'anydesk', 'teamviewer',
+  'quicksupport', 'electricity', 'disconnected', 'challan', 'fastag', 'youtube', 'review',
+  'prepaid', 'experience', 'earning', 'become', 'freedom', 'financial', 'scheme',
+  'opportunity', 'jackpot', 'phishing', 'reminder', 'official', 'government',
+];
+const SCAM_DICT_SET = new Set(SCAM_DICT);
+const SCAM_SKIP_WORDS = new Set([
+  'this', 'that', 'with', 'from', 'have', 'will', 'your', 'they', 'them', 'then', 'than',
+  'what', 'when', 'where', 'which', 'would', 'could', 'should', 'about', 'after', 'before',
+  'want', 'give', 'send', 'make', 'take', 'need', 'know', 'like', 'just', 'only', 'also',
+  'some', 'more', 'most', 'very', 'much', 'many', 'into', 'over', 'under', 'been', 'being',
+  'here', 'there', 'their', 'these', 'those', 'does', 'done', 'doing', 'going', 'good',
+  'best', 'next', 'last', 'first', 'call', 'text', 'help', 'please', 'sorry', 'thank',
+  'thanks', 'hello', 'meeting', 'friday', 'budget', 'household', 'savings', 'scheduled',
+  'quarterly', 'never', 'banks', 'asks', 'note', 'four', 'five', 'three', 'zero', 'seven',
+  'eight', 'nine', 'hundred', 'thousand', 'lakh', 'crore', 'rich', 'paid', 'free', 'part',
+  'time', 'online', 'work', 'home', 'days', 'scam', 'fraud', 'fake', 'alert', 'safety',
+]);
+const SCAM_EXACT_TYPOS = {
+  millanor: 'millionaire', milloner: 'millionaire', millonair: 'millionaire',
+  millionair: 'millionaire', millioner: 'millionaire', bilionar: 'billionaire',
+  billioner: 'billionaire', crorepaty: 'crorepati', crorpati: 'crorepati',
+  lakhpaty: 'lakhpati', coursh: 'course', cours: 'course', corse: 'course',
+  cource: 'course', guarenteed: 'guaranteed', garanted: 'guaranteed',
+  garenteed: 'guaranteed', guarented: 'guaranteed', profyt: 'profit', proft: 'profit',
+  mony: 'money', telegrm: 'telegram', telgram: 'telegram', whastapp: 'whatsapp',
+  wattsapp: 'whatsapp', whatsap: 'whatsapp', watsapp: 'whatsapp', doble: 'double',
+  duble: 'double', pasword: 'password', passwrd: 'password', acount: 'account',
+  accnt: 'account', verfy: 'verify', varify: 'verify', immediatly: 'immediately',
+  imediatly: 'immediately', urgnt: 'urgent', bllock: 'block', blok: 'block',
+  scme: 'scheme', schem: 'scheme', scem: 'scam', scamm: 'scam', frad: 'fraud',
+  froud: 'fraud', recieve: 'receive', receve: 'receive', withdrw: 'withdraw',
+  widraw: 'withdraw', depost: 'deposit', invst: 'invest', investmnt: 'investment',
+  mentrship: 'mentorship', webnar: 'webinar', lotery: 'lottery', casback: 'cashback',
+  refnd: 'refund', instnt: 'instant', aprov: 'approve', aproved: 'approved',
+  chalan: 'challan', coustms: 'customs', parcl: 'parcel', arresst: 'arrest',
+  arest: 'arrest', secrt: 'secret', formla: 'formula', moth: 'month', mnth: 'month',
+  wekk: 'week', daly: 'daily', jion: 'join', erning: 'earning', paidd: 'paid',
+  paymnt: 'payment', trnsfer: 'transfer', comission: 'commission',
+};
+
+function levenshtein(a, b) {
+  const m = a.length;
+  const n = b.length;
+  const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+  for (let i = 0; i <= m; i += 1) dp[i][0] = i;
+  for (let j = 0; j <= n; j += 1) dp[0][j] = j;
+  for (let i = 1; i <= m; i += 1) {
+    for (let j = 1; j <= n; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+    }
+  }
+  return dp[m][n];
+}
+
+function findWordCorrection(word) {
+  const low = word.toLowerCase();
+  if (low.length < 4 || SCAM_DICT_SET.has(low) || SCAM_SKIP_WORDS.has(low)) return null;
+  if (SCAM_EXACT_TYPOS[low]) return SCAM_EXACT_TYPOS[low];
+  if (low.length < 5) return null;
+  let bestWord = null;
+  let bestDist = Infinity;
+  const maxAllowed = low.length >= 8 ? 3 : 2;
+  for (const cand of SCAM_DICT) {
+    if (cand[0] !== low[0] || Math.abs(cand.length - low.length) > 3) continue;
+    const d = levenshtein(low, cand);
+    if (d > 0 && d <= maxAllowed && d < bestDist) {
+      bestDist = d;
+      bestWord = cand;
+    }
+  }
+  return bestWord;
+}
+
+function findWordSuggestions(text, cursorPos) {
+  const fixes = [];
+  const wordRegex = /\b[A-Za-z]{4,18}\b/g;
+  let match;
+  while ((match = wordRegex.exec(text)) !== null) {
+    const raw = match[0];
+    const start = match.index;
+    const end = start + raw.length;
+    const corrected = findWordCorrection(raw);
+    if (corrected && corrected !== raw.toLowerCase()) {
+      fixes.push({ type: 'typo', start, end, original: raw, replacement: corrected });
+    }
+  }
+  if (fixes.length > 0) return fixes;
+
+  // VS Code-style prefix completion for the active word at cursor
+  const before = text.slice(0, cursorPos);
+  const pm = before.match(/([A-Za-z]{4,14})$/);
+  if (pm) {
+    const prefix = pm[1];
+    const low = prefix.toLowerCase();
+    if (!SCAM_DICT_SET.has(low) && !SCAM_SKIP_WORDS.has(low)) {
+      const hit = SCAM_DICT.find((w) => w.startsWith(low) && w !== low);
+      if (hit) {
+        return [{
+          type: 'complete',
+          start: cursorPos - prefix.length,
+          end: cursorPos,
+          original: prefix,
+          replacement: hit,
+        }];
+      }
+    }
+  }
+  return [];
+}
+
 function renderScamView(root, state, signal) {
   const { context, dict } = state;
   const lang = state.lang;
@@ -1211,7 +2265,93 @@ function renderScamView(root, state, signal) {
   const textarea = el('textarea', {
     className: 'sm-ai-textarea',
     rows: '5',
-    placeholder: t(dict, 'scam_placeholder'),
+    placeholder: `${t(dict, 'scam_placeholder')} (Tip: misspelled words show VS Code-style Tab fixes!)`,
+    spellcheck: 'true',
+  });
+  const autocorrectBar = el('div', { className: 'sm-ai-autocorrect-bar is-hidden' });
+  let currentSuggestions = [];
+
+  function applySuggestion(item) {
+    const val = textarea.value;
+    const replacement = /^[A-Z]/.test(item.original)
+      ? item.replacement[0].toUpperCase() + item.replacement.slice(1)
+      : item.replacement;
+    textarea.value = val.slice(0, item.start) + replacement + val.slice(item.end);
+    const nextPos = item.start + replacement.length;
+    textarea.focus();
+    textarea.setSelectionRange(nextPos, nextPos);
+    notify(context, `Auto-corrected: ${item.original} → ${replacement}`, 'success');
+    updateAutocorrectBar();
+  }
+
+  function applyAllFixes() {
+    const typos = currentSuggestions.filter((s) => s.type === 'typo');
+    if (!typos.length) return;
+    let val = textarea.value;
+    for (let i = typos.length - 1; i >= 0; i -= 1) {
+      const item = typos[i];
+      const replacement = /^[A-Z]/.test(item.original)
+        ? item.replacement[0].toUpperCase() + item.replacement.slice(1)
+        : item.replacement;
+      val = val.slice(0, item.start) + replacement + val.slice(item.end);
+    }
+    textarea.value = val;
+    textarea.focus();
+    notify(context, `Fixed ${typos.length} spelling suggestion(s).`, 'success');
+    updateAutocorrectBar();
+  }
+
+  function updateAutocorrectBar() {
+    const cursor = textarea.selectionStart ?? textarea.value.length;
+    currentSuggestions = findWordSuggestions(textarea.value, cursor);
+    if (!currentSuggestions.length) {
+      autocorrectBar.className = 'sm-ai-autocorrect-bar is-hidden';
+      autocorrectBar.replaceChildren();
+      return;
+    }
+    autocorrectBar.className = 'sm-ai-autocorrect-bar';
+    const isComplete = currentSuggestions[0].type === 'complete';
+    autocorrectBar.replaceChildren(
+      el('span', { style: 'font-weight: 700;', textContent: isComplete ? 'Complete:' : 'Auto-correct:' }),
+      ...currentSuggestions.slice(0, 5).map((s) =>
+        el('button', {
+          type: 'button',
+          className: 'sm-ai-fix-chip',
+          title: 'Click or press Tab to apply',
+          onClick: () => applySuggestion(s),
+        }, [
+          el('span', { className: isComplete ? 'sm-ai-small' : 'sm-ai-fix-old', textContent: s.original }),
+          document.createTextNode(' → '),
+          el('span', { className: 'sm-ai-fix-new', textContent: s.replacement }),
+        ]),
+      ),
+      el('span', { className: 'sm-ai-small', style: 'margin-left: auto; display: inline-flex; align-items: center; gap: 5px;' }, [
+        document.createTextNode('Press '),
+        el('kbd', { className: 'sm-ai-kbd', textContent: 'Tab' }),
+        document.createTextNode(currentSuggestions.length > 1 ? ' to fix' : ' to accept'),
+      ]),
+      currentSuggestions.filter((s) => s.type === 'typo').length > 1
+        ? el('button', {
+            type: 'button',
+            className: 'sm-ai-fix-chip',
+            textContent: `Fix All (${currentSuggestions.length})`,
+            onClick: applyAllFixes,
+          })
+        : null,
+    );
+  }
+
+  textarea.addEventListener('input', updateAutocorrectBar);
+  textarea.addEventListener('keyup', updateAutocorrectBar);
+  textarea.addEventListener('click', updateAutocorrectBar);
+  textarea.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab' && currentSuggestions.length > 0) {
+      e.preventDefault();
+      // Prefer fixing the word under the cursor; otherwise fix the first suggestion
+      const cur = textarea.selectionStart ?? 0;
+      const underCursor = currentSuggestions.find((s) => cur >= s.start && cur <= s.end);
+      applySuggestion(underCursor || currentSuggestions[0]);
+    }
   });
   const channelSelect = el('select', { className: 'sm-ai-select' }, [
     ['whatsapp', 'WhatsApp'],
@@ -1253,20 +2393,79 @@ function renderScamView(root, state, signal) {
       const previewEl = el('div', { className: 'sm-ai-pre-preview' });
       buildHighlightedNodes(res.redacted_preview || '', res.highlighted_phrases || []).forEach((n) => previewEl.appendChild(n));
 
+      const score = Math.max(0, Math.min(100, Number(res.risk_score) || 0));
+      const meter = el('div', { className: 'sm-ai-risk-meter' }, [
+        el('div', { className: 'sm-ai-risk-track' }, [
+          el('div', { className: 'sm-ai-risk-fill', style: `width: ${100 - score}%;` }),
+        ]),
+        el('div', { className: 'sm-ai-small', style: 'display:flex; justify-content:space-between; margin-top:4px;' }, [
+          el('span', { textContent: '0 (No Signal)' }),
+          el('strong', { textContent: `Risk Score: ${score}/100` }),
+          el('span', { textContent: '100 (High Caution)' }),
+        ]),
+      ]);
+
+      const urlBlock = res.url_analysis?.length
+        ? el('div', { style: 'margin-top: 16px;' }, [
+            el('h3', { className: 'sm-ai-h3', textContent: 'Static URL Inspection (Zero Links Opened)' }),
+            el('div', { className: 'sm-ai-table-wrap', style: 'margin-top: 8px;' }, [
+              el('table', { className: 'sm-ai-table' }, [
+                el('thead', {}, el('tr', {}, [
+                  el('th', { textContent: 'Domain String' }),
+                  el('th', { textContent: 'Static Risk' }),
+                  el('th', { textContent: 'Detected Signals' }),
+                ])),
+                el('tbody', {}, res.url_analysis.map((u) =>
+                  el('tr', {}, [
+                    el('td', { textContent: u.domain }),
+                    el('td', {}, el('span', { className: badgeClassForRelevance(u.risk), textContent: `${String(u.risk).toUpperCase()} • Not Fetched` })),
+                    el('td', { textContent: (u.flags || []).join('; ') }),
+                  ]),
+                )),
+              ]),
+            ]),
+          ])
+        : null;
+
       resultSlot.replaceChildren(
         el('div', { className: 'sm-ai-card' }, [
-          el('div', { className: 'sm-ai-meta-row' }, [
-            el('span', { className: sevBadgeClass, textContent: `Severity: ${res.severity} (${res.risk_score}/100)` }),
-            res.is_benign_warning
-              ? el('span', { className: 'sm-ai-badge sm-ai-badge-info', textContent: 'Benign safety reminder detected' })
-              : null,
-            res.redactions_applied?.length
-              ? el('span', { className: 'sm-ai-badge sm-ai-badge-topic', textContent: `Redacted: ${res.redactions_applied.join(', ')}` })
-              : null,
+          el('div', { className: 'sm-ai-header', style: 'margin-bottom: 6px;' }, [
+            el('div', { className: 'sm-ai-meta-row' }, [
+              el('span', { className: sevBadgeClass, textContent: `Severity: ${String(res.severity).replace(/_/g, ' ').toUpperCase()} (${score}/100)` }),
+              res.is_benign_warning
+                ? el('span', { className: 'sm-ai-badge sm-ai-badge-info', textContent: 'Benign safety reminder detected' })
+                : null,
+              res.typo_corrections?.length
+                ? el('span', {
+                    className: 'sm-ai-badge sm-ai-badge-lime',
+                    textContent: `Auto-matched typos: ${res.typo_corrections.map((c) => `${c.original}→${c.corrected}`).join(', ')}`,
+                  })
+                : null,
+              res.redactions_applied?.length
+                ? el('span', { className: 'sm-ai-badge sm-ai-badge-topic', textContent: `Redacted: ${res.redactions_applied.join(', ')}` })
+                : null,
+            ]),
+            el('button', {
+              className: 'sm-ai-btn',
+              textContent: 'Copy Safety Report',
+              onClick: () => {
+                const report = `SmartMoney Safety Check\nSeverity: ${res.severity} (${score}/100)\nSummary: ${res.summary}\nSignals: ${(res.matches || []).map((m) => m.title).join(', ') || 'None'}\nReport fraud: 1930 / cybercrime.gov.in`;
+                navigator.clipboard?.writeText(report).catch(() => {});
+                notify(context, 'Safety report copied.', 'success');
+              },
+            }),
           ]),
+          meter,
           el('p', { style: 'margin: 12px 0; font-weight: 600;', textContent: res.summary }),
           el('div', { className: 'sm-ai-small', style: 'margin-bottom: 6px;', textContent: 'Redacted Analysis Preview (sensitive values stripped, URLs NOT opened):' }),
           previewEl,
+          res.normalized_preview
+            ? el('div', { className: 'sm-ai-small', style: 'margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: #F0F7F4; border: 1px solid #CFE3DA;' }, [
+                el('strong', { textContent: 'Spell-normalized text analyzed: ' }),
+                document.createTextNode(res.normalized_preview),
+              ])
+            : null,
+          urlBlock,
           res.matches?.length
             ? el('div', { style: 'margin-top: 14px; display: grid; gap: 10px;' }, res.matches.map((m) =>
                 el('div', { className: 'sm-ai-kpi' }, [
@@ -1286,11 +2485,11 @@ function renderScamView(root, state, signal) {
             : null,
           el('h3', { className: 'sm-ai-h3', textContent: 'Recommended Safety Steps', style: 'margin-top: 16px;' }),
           el('ul', { className: 'sm-ai-list' }, (res.next_steps || []).map((s) => el('li', { textContent: s }))),
-          el('h3', { className: 'sm-ai-h3', textContent: 'Official Reporting Links', style: 'margin-top: 16px;' }),
-          el('ul', { className: 'sm-ai-list' }, (res.official_reporting_links || []).map((l) =>
-            el('li', {}, [
-              el('a', { className: 'sm-ai-link', href: l.url, target: '_blank', rel: 'noopener noreferrer', textContent: l.name }),
-              document.createTextNode(` — ${l.note}`),
+          el('h3', { className: 'sm-ai-h3', textContent: 'Official Indian Reporting & Helplines', style: 'margin-top: 16px;' }),
+          el('div', { className: 'sm-ai-helpline-grid' }, (res.official_reporting_links || []).map((l) =>
+            el('a', { className: 'sm-ai-helpline-card', href: l.url, target: '_blank', rel: 'noopener noreferrer' }, [
+              el('strong', { style: 'color: #13765E; font-size: 0.88rem;', textContent: `${l.name} ↗` }),
+              el('div', { className: 'sm-ai-small', style: 'margin-top: 4px;', textContent: l.note }),
             ]),
           )),
           el('p', { className: 'sm-ai-small', style: 'margin-top: 12px;', textContent: res.important_notice }),
@@ -1302,9 +2501,12 @@ function renderScamView(root, state, signal) {
   }
 
   const presets = [
-    ['Test Suspicious Promise', 'URGENT! Join our VIP Telegram group for SEBI approved tips. Guaranteed 10x profit, double your money! Share OTP 482910 and click bit.ly/claim-now'],
+    ['Digital Arrest Scam', 'URGENT CBI Officer calling! Your Aadhaar is linked to a FedEx parcel and money laundering case. Stay on video call for digital arrest or pay clearance fee now.'],
+    ['Fake Job / Task Scam', 'Part-time online job! Like YouTube videos and earn ₹5000 daily. Join our VIP Telegram group for prepaid task bonuses.'],
+    ['AnyDesk KYC + Link', 'Your SBI KYC expired! Account will be blocked tonight. Download AnyDesk and click https://sbi-kyc-update.xyz/verify Share OTP 482910'],
+    ['Hindi Scam Alert', 'गारंटीड मुनाफा! पैसा डबल करें। तुरंत क्लिक करें वरना बैंक खाता ब्लॉक हो जाएगा।'],
     ['Test Benign Warning', 'Safety Reminder: Banks and RBI never ask you to share your OTP, PIN, or CVV over SMS or phone calls.'],
-    ['Test Neutral Text', 'The next quarterly budget meeting is scheduled for Friday at 4 PM to review household savings.'],
+    ['Neutral Message', 'The next quarterly budget meeting is scheduled for Friday at 4 PM to review household savings.'],
   ];
 
   root.replaceChildren(
@@ -1320,7 +2522,7 @@ function renderScamView(root, state, signal) {
         el('button', {
           className: 'sm-ai-btn',
           textContent: label,
-          onClick: () => { textarea.value = sample; runCheck(); },
+          onClick: () => { textarea.value = sample; updateAutocorrectBar(); runCheck(); },
         }),
       )),
       el('div', { className: 'sm-ai-grid-2', style: 'margin-bottom: 12px;' }, [
@@ -1335,7 +2537,10 @@ function renderScamView(root, state, signal) {
           ]),
         ]),
       ]),
-      textarea,
+      el('div', { className: 'sm-ai-editor-wrap' }, [
+        textarea,
+        autocorrectBar,
+      ]),
       el('div', { className: 'sm-ai-header', style: 'margin: 12px 0 0;' }, [
         el('span', { className: 'sm-ai-small', textContent: t(dict, 'scam_privacy_note') }),
         el('button', { className: 'sm-ai-btn sm-ai-btn-primary', textContent: t(dict, 'scam_check_btn'), onClick: runCheck }),
@@ -1371,6 +2576,8 @@ export async function mount(container, context = {}) {
     const route = parseRoute();
     if (route.view === 'detail') {
       viewCleanup = await renderDetailView(root, state, route.articleId, controller.signal);
+    } else if (route.view === 'impact_live') {
+      viewCleanup = await renderLiveImpactView(root, state, route.liveArticle, controller.signal);
     } else if (route.view === 'impact') {
       viewCleanup = await renderImpactView(root, state, route.articleId, controller.signal);
     } else if (route.view === 'chat') {

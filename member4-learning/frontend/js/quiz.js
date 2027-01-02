@@ -154,7 +154,6 @@ export async function renderQuizView(container, ctx, routeInfo) {
         ${TOPICS.map(
           (tp) => `<button class="sm-learn-btn ${activeQuiz?.topic_id === tp ? "sm-learn-btn-primary" : "sm-learn-btn-secondary"} sm-learn-btn-sm" data-qtopic="${tp}">${escapeHtml(tp.replace(/_/g, " "))}</button>`
         ).join("")}
-        <button class="sm-learn-btn sm-learn-btn-ghost sm-learn-btn-sm" id="sm-quiz-article-demo">News Quiz: Article #123</button>
       </div>
     </div>
 
@@ -177,7 +176,7 @@ export async function renderQuizView(container, ctx, routeInfo) {
           <div>
             <span class="sm-learn-badge">${escapeHtml(activeQuiz.quiz_type)}</span>
             <span class="sm-learn-badge sm-learn-badge-info">${escapeHtml(activeQuiz.topic_id)}</span>
-            ${activeQuiz.is_demo ? `<span class="sm-learn-badge sm-learn-badge-warn">Shared Demo Scenario (Article 123)</span>` : ""}
+            ${activeQuiz.is_demo ? `<span class="sm-learn-badge sm-learn-badge-warn">Sample Quiz</span>` : ""}
           </div>
           ${
             timerSecondsLeft !== null
@@ -322,9 +321,6 @@ export async function renderQuizView(container, ctx, routeInfo) {
     });
     container.querySelectorAll("[data-qtopic]").forEach((btn) => {
       btn.addEventListener("click", () => loadTopic(btn.dataset.qtopic));
-    });
-    container.querySelector("#sm-quiz-article-demo")?.addEventListener("click", () => {
-      navigate("/quiz/interest_rates?article_id=123");
     });
     container.querySelectorAll("[data-q-opt]").forEach((el) => {
       el.addEventListener("click", () => {

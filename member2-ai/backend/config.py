@@ -76,10 +76,14 @@ class Settings(BaseSettings):
     demo_user_role: str = "user"
     enable_admin_demo_role: bool = False
 
-    # AI Provider Gateway (server-side ONLY)
+    # AI Provider Gateway (server-side ONLY — supports FREE developer tiers!)
     ai_provider: str = "gemini"
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.0-flash"
+    gemini_model: str = "gemini-2.5-flash"
+    groq_api_key: str = ""
+    groq_model: str = "llama-3.3-70b-versatile"
+    openrouter_api_key: str = ""
+    openrouter_model: str = "meta-llama/llama-3.3-70b-instruct:free"
     openai_api_key: str = ""
     openai_model: str = "gpt-4o-mini"
     ai_timeout_seconds: float = 12.0
@@ -148,6 +152,14 @@ class Settings(BaseSettings):
     @property
     def has_gemini_key(self) -> bool:
         return bool(self.gemini_api_key.strip())
+
+    @property
+    def has_groq_key(self) -> bool:
+        return bool(self.groq_api_key.strip())
+
+    @property
+    def has_openrouter_key(self) -> bool:
+        return bool(self.openrouter_api_key.strip())
 
     @property
     def has_openai_key(self) -> bool:

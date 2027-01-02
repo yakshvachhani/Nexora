@@ -10,36 +10,10 @@ from backend.config import Settings
 from backend.models.learning import LearnQuestion, LearnQuestionOption, LearnQuiz
 from backend.services.quiz_service import get_topic_quiz, serialize_quiz_for_player
 
-# Shared Hackathon Demo Scenario (Article 123: 25 bps interest rate increase)
-DEMO_ARTICLE_123_FACTS: Dict[str, Any] = {
-    "article_id": 123,
-    "title": "RBI Monetary Policy Update: Repo Rate Adjusted by 25 Basis Points",
-    "topic": "interest_rates",
-    "verified_facts": [
-        "The benchmark policy repo rate increased by 25 basis points (0.25 percentage points), moving a sample loan rate from 8.50% to 8.75%.",
-        "100 basis points equal one percentage point, so 25 basis points equals 0.25%.",
-        "On a ₹5,00,000 floating-rate loan for 60 months, an increase from 8.50% to 8.75% raises monthly EMI from ₹10,258.27 to ₹10,318.62 (+₹60.35/month).",
-    ],
-    "key_numbers": [
-        {"label": "Rate Change", "value": "25 basis points (0.25%)"},
-        {"label": "Sample Rate Before", "value": "8.50%"},
-        {"label": "Sample Rate After", "value": "8.75%"},
-        {"label": "Sample Loan", "value": "₹5,00,000 over 60 months"},
-    ],
-    "definitions": [
-        {"term": "Basis Point (bps)", "definition": "One-hundredth of a percentage point (100 bps = 1%)."},
-        {"term": "Repo Rate", "definition": "The interest rate at which the RBI lends short-term funds to commercial banks."},
-    ],
-    "source_urls": ["https://www.rbi.org.in/"],
-    "published_at": "2026-02-07T04:30:00Z",
-    "is_demo_scenario": True,
-}
-
-
 async def fetch_article_facts(
     article_id: int, settings: Settings, bearer_token: Optional[str] = None
 ) -> Tuple[Optional[Dict[str, Any]], bool]:
-    """Fetch approved article facts from Member 2 GET /news/{id}/facts."""
+    """Fetch approved article facts dynamically from Member 2 GET /news/{id}/facts."""
     url = f"{settings.ai_api_base.rstrip('/')}/news/{article_id}/facts"
     headers = {"Authorization": f"Bearer {bearer_token}"} if bearer_token else {}
     try:
@@ -53,8 +27,6 @@ async def fetch_article_facts(
     except httpx.HTTPError:
         pass
 
-    if article_id == 123:
-        return DEMO_ARTICLE_123_FACTS, True
     return None, False
 
 
@@ -119,69 +91,6 @@ def _build_deterministic_questions(facts: Dict[str, Any]) -> List[Dict[str, Any]
     definitions = facts.get("definitions") or []
 
     questions: List[Dict[str, Any]] = []
-
-    if article_id == 123:
-        questions.append(
-            {
-                "prompt_en": "How much is 25 basis points?",
-                "prompt_hi": "25 बेसिस पॉइंट (basis points) कितने प्रतिशत होते हैं?",
-                "prompt_gu": "25 બેસિસ પોઇન્ટ્સ કેટલા ટકા બરાબર છે?",
-                "options": [
-                    ("25%", "25%", "25%", False),
-                    ("2.5%", "2.5%", "2.5%", False),
-                    ("0.25%", "0.25%", "0.25%", True),
-                    ("0.025%", "0.025%", "0.025%", False),
-                ],
-                "correct_answer": "0.25%",
-                "explanation_en": "100 basis points equal one percentage point, so 25 basis points = 25 / 100 = 0.25%.",
-                "explanation_hi": "100 बेसिस पॉइंट 1 प्रतिशत अंक के बराबर होते हैं, इसलिए 25 बेसिस पॉइंट = 0.25%।",
-                "explanation_gu": "100 બેસિસ પોઇન્ટ્સ બરાબર 1 ટકા પોઇન્ટ થાય છે, તેથી 25 બેસિસ પોઇન્ટ્સ = 0.25%.",
-                "related_lesson_slug": "how-repo-rate-changes-your-emi",
-                "related_calculator": "emi",
-                "source_ref": source_ref,
-            }
-        )
-        questions.append(
-            {
-                "prompt_en": "When a ₹5,00,000 loan over 60 months rises from 8.50% to 8.75%, what happens to the monthly EMI?",
-                "prompt_hi": "जब 60 महीने के ₹5,00,000 ऋण पर ब्याज दर 8.50% से बढ़कर 8.75% होती है, तो मासिक EMI पर क्या असर होता है?",
-                "prompt_gu": "60 મહિનાની ₹5,00,000 લોન પર વ્યાજ દર 8.50% થી વધીને 8.75% થાય ત્યારે માસિક EMI પર શું અસર થાય છે?",
-                "options": [
-                    ("EMI rises by about ₹60.35/month (from ₹10,258.27 to ₹10,318.62)", "EMI लगभग ₹60.35/माह बढ़ जाती है", "EMI લગભગ ₹60.35/મહિને વધે છે", True),
-                    ("EMI stays unchanged until the end of the loan", "ऋण समाप्त होने तक EMI नहीं बदलती", "લોન પૂરી થાય ત્યાં સુધી EMI બદલાતી નથી", False),
-                    ("EMI drops by ₹250/month", "EMI ₹250/माह घट जाती है", "EMI ₹250/મહિને ઘટે છે", False),
-                    ("EMI doubles immediately", "EMI तुरंत दोगुनी हो जाती है", "EMI તરત જ બમણી થઈ જાય છે", False),
-                ],
-                "correct_answer": "EMI rises by about ₹60.35/month (from ₹10,258.27 to ₹10,318.62)",
-                "explanation_en": "A +0.25% rate increase raises EMI on ₹5,00,000 (60 months) from ₹10,258.27 to ₹10,318.62 (+₹60.35/month).",
-                "explanation_hi": "+0.25% ब्याज दर बढ़ने से ₹5,00,000 (60 माह) की EMI ₹10,258.27 से ₹10,318.62 हो जाती है।",
-                "explanation_gu": "+0.25% દર વધવાથી ₹5,00,000 (60 મહિના) ની EMI ₹10,258.27 થી વધીને ₹10,318.62 થાય છે.",
-                "related_lesson_slug": "how-repo-rate-changes-your-emi",
-                "related_calculator": "emi",
-                "source_ref": source_ref,
-            }
-        )
-        questions.append(
-            {
-                "prompt_en": "How many basis points make 1 full percentage point?",
-                "prompt_hi": "1 पूर्ण प्रतिशत अंक में कितने बेसिस पॉइंट होते हैं?",
-                "prompt_gu": "1 પૂર્ણ ટકાવારી પોઇન્ટમાં કેટલા બેસિસ પોઇન્ટ્સ હોય છે?",
-                "options": [
-                    ("10 basis points", "10 बेसिस पॉइंट", "10 બેસિસ પોઇન્ટ્સ", False),
-                    ("50 basis points", "50 बेसिस पॉइंट", "50 બેસિસ પોઇન્ટ્સ", False),
-                    ("100 basis points", "100 बेसिस पॉइंट", "100 બેસિસ પોઇન્ટ્સ", True),
-                    ("1,000 basis points", "1,000 बेसिस पॉइंट", "1,000 બેસિસ પોઇન્ટ્સ", False),
-                ],
-                "correct_answer": "100 basis points",
-                "explanation_en": "100 basis points equal one percentage point (1 bps = 0.01%).",
-                "explanation_hi": "100 बेसिस पॉइंट एक प्रतिशत अंक के बराबर होते हैं।",
-                "explanation_gu": "100 બેસિસ પોઇન્ટ્સ બરાબર 1 ટકા પોઇન્ટ થાય છે.",
-                "related_lesson_slug": "how-repo-rate-changes-your-emi",
-                "related_calculator": "emi",
-                "source_ref": source_ref,
-            }
-        )
-        return questions
 
     # General grounded template questions from Member 2 facts
     if verified_facts:

@@ -476,7 +476,7 @@ async def _proxy(request: Request, target_url: str) -> Response:
         if k.lower() not in {"host", "content-length", "connection"}
     }
     try:
-        async with httpx.AsyncClient(timeout=20.0) as client:
+        async with httpx.AsyncClient(timeout=60.0) as client:
             resp = await client.request(
                 method=request.method,
                 url=target_url,
@@ -524,6 +524,27 @@ async def proxy_learning_fe(path: str, request: Request):
     return await _proxy(request, f"{UPSTREAMS['learning']}/frontend/{path}")
 
 
+@app.api_route("/api/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"])
+async def unknown_api_route(path: str):
+    return JSONResponse(
+        status_code=404,
+        content={
+            "success": False,
+            "error": {
+                "code": "API_NOT_FOUND",
+                "message": f"Endpoint /api/{path} is not available on unified-gateway. Hard-refresh (Ctrl+Shift+R) to clear the cached old Member 1 UI.",
+            },
+        },
+    )
+
+
 @app.get("/{full_path:path}", response_class=HTMLResponse)
 async def serve_spa_shell(full_path: str):
-    return HTMLResponse(content=SHELL_PATH.read_text(encoding="utf-8"))
+    return HTMLResponse(
+        content=SHELL_PATH.read_text(encoding="utf-8"),
+        headers={
+            "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0",
+        },
+    )

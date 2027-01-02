@@ -121,14 +121,15 @@ class GeminiProvider(BaseAIProvider):
         return text, prompt_tokens, completion_tokens
 
 
-class OpenAIProvider(BaseAIProvider):
-    """Isolated interface for future OpenAI activation via AI_PROVIDER=openai."""
+class OpenAICompatibleProvider(BaseAIProvider):
+    """OpenAI-compatible provider base used by Groq (free tier), OpenRouter (free), and OpenAI."""
 
-    name = "openai"
-
-    def __init__(self, api_key: str, model_name: str) -> None:
+    def __init__(self, name: str, api_key: str, model_name: str, endpoint: str, extra_headers: Optional[Dict[str, str]] = None) -> None:
+        self.name = name
         self.api_key = api_key
         self.model_name = model_name
+        self.endpoint = endpoint
+        self.extra_headers = extra_headers or {}
 
     async def generate_text(
         self,
@@ -136,8 +137,11 @@ class OpenAIProvider(BaseAIProvider):
         untrusted_payload: str,
         timeout: float,
     ) -> Tuple[str, int, int]:
-        endpoint = "https://api.openai.com/v1/chat/completions"
-        headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+            **self.extra_headers,
+        }
         body = {
             "model": self.model_name,
             "temperature": 0.2,
@@ -154,16 +158,28 @@ class OpenAIProvider(BaseAIProvider):
             ],
         }
         async with httpx.AsyncClient(timeout=timeout) as client:
-            resp = await client.post(endpoint, headers=headers, json=body)
+            resp = await client.post(self.endpoint, headers=headers, json=body)
             resp.raise_for_status()
             payload = resp.json()
 
         choices = payload.get("choices") or []
         if not choices:
-            raise ValueError("OpenAI returned no choices.")
+            raise ValueError(f"{self.name} returned no choices.")
         text = str(((choices[0] or {}).get("message") or {}).get("content", "")).strip()
         usage = payload.get("usage") or {}
         return text, int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0)
+
+
+class OpenAIProvider(OpenAICompatibleProvider):
+    """Isolated interface for optional OpenAI activation via AI_PROVIDER=openai."""
+
+    def __init__(self, api_key: str, model_name: str) -> None:
+        super().__init__(
+            name="openai",
+            api_key=api_key,
+            model_name=model_name,
+            endpoint="https://api.openai.com/v1/chat/completions",
+        )
 
 
 def _strip_json_fences(raw: str) -> str:
@@ -179,14 +195,84 @@ def _get_active_provider() -> Optional[BaseAIProvider]:
     chosen = settings.ai_provider.strip().lower()
     if chosen == "gemini" and settings.has_gemini_key:
         return GeminiProvider(settings.gemini_api_key, settings.gemini_model)
+    if chosen == "groq" and settings.has_groq_key:
+        return OpenAICompatibleProvider(
+            name="groq",
+            api_key=settings.groq_api_key,
+            model_name=settings.groq_model,
+            endpoint="https://api.groq.com/openai/v1/chat/completions",
+        )
+    if chosen == "openrouter" and settings.has_openrouter_key:
+        return OpenAICompatibleProvider(
+            name="openrouter",
+            api_key=settings.openrouter_api_key,
+            model_name=settings.openrouter_model,
+            endpoint="https://openrouter.ai/api/v1/chat/completions",
+            extra_headers={"HTTP-Referer": "http://localhost:8000", "X-Title": "SmartMoney"},
+        )
     if chosen == "openai" and settings.has_openai_key:
         return OpenAIProvider(settings.openai_api_key, settings.openai_model)
-    # Fallback secondary provider if configured
+    # Free-tier priority fallback if another developer key is configured
+    if settings.has_groq_key:
+        return OpenAICompatibleProvider(
+            name="groq",
+            api_key=settings.groq_api_key,
+            model_name=settings.groq_model,
+            endpoint="https://api.groq.com/openai/v1/chat/completions",
+        )
     if settings.has_gemini_key:
         return GeminiProvider(settings.gemini_api_key, settings.gemini_model)
+    if settings.has_openrouter_key:
+        return OpenAICompatibleProvider(
+            name="openrouter",
+            api_key=settings.openrouter_api_key,
+            model_name=settings.openrouter_model,
+            endpoint="https://openrouter.ai/api/v1/chat/completions",
+            extra_headers={"HTTP-Referer": "http://localhost:8000", "X-Title": "SmartMoney"},
+        )
     if settings.has_openai_key:
         return OpenAIProvider(settings.openai_api_key, settings.openai_model)
     return None
+
+
+def get_provider_status() -> Dict[str, Any]:
+    """Safe, key-free status metadata describing the active free AI backend."""
+    active = _get_active_provider()
+    if active is None:
+        return {
+            "active_provider": "smartmoney_free_assistant",
+            "active_label": "Free Live-Grounded Assistant",
+            "model_name": "built-in-v2",
+            "is_free_tier": True,
+            "external_llm_connected": False,
+            "capabilities": [
+                "Real-time RSS Indian financial news Q&A",
+                "Inline EMI, SIP & compounding calculations",
+                "Instant scam & phishing message inspection",
+                "Live stock facts lookup (via Member 3)",
+                "English, Hindi & Gujarati literacy guide",
+            ],
+            "free_key_options": [
+                {"name": "Google Gemini (Free Tier)", "env_var": "GEMINI_API_KEY", "url": "https://aistudio.google.com/apikey", "model": "gemini-2.5-flash"},
+                {"name": "Groq Llama 3.3 (Free Tier)", "env_var": "GROQ_API_KEY", "url": "https://console.groq.com/keys", "model": "llama-3.3-70b-versatile"},
+                {"name": "OpenRouter (Free Models)", "env_var": "OPENROUTER_API_KEY", "url": "https://openrouter.ai/keys", "model": "meta-llama/llama-3.3-70b-instruct:free"},
+            ],
+        }
+    return {
+        "active_provider": active.name,
+        "active_label": f"{active.name.title()} Free Tier ({active.model_name})" if active.name in {"gemini", "groq", "openrouter"} else f"{active.name.title()} ({active.model_name})",
+        "model_name": active.model_name,
+        "is_free_tier": active.name in {"gemini", "groq", "openrouter"},
+        "external_llm_connected": True,
+        "capabilities": [
+            "Open-ended conversational AI answers",
+            "Grounded in real-time RSS Indian financial news",
+            "Inline EMI, SIP & compounding calculations",
+            "Scam & phishing message safety checks",
+            "English, Hindi & Gujarati support",
+        ],
+        "free_key_options": [],
+    }
 
 
 def _log_usage(

@@ -58,9 +58,12 @@ def seed_demo_data(db: Session) -> dict:
             db.add(ScamRule(**rule))
             created["scam_rules"] += 1
 
-    # Demo Articles (with stable IDs including Article 123)
+    # Seed only non-fictional articles if explicitly supplied (never Article 123 or example.invalid)
     for item in get_demo_articles():
-        url_hash = canonical_url_hash(item["canonical_url"])
+        canonical_url = str(item.get("canonical_url") or "")
+        if item.get("id") == 123 or "example.invalid" in canonical_url.lower() or item.get("source_slug") == "smartmoney_demo_wire":
+            continue
+        url_hash = canonical_url_hash(canonical_url)
         existing = db.query(Article).filter(
             (Article.id == item["id"]) | (Article.canonical_url_hash == url_hash)
         ).first()

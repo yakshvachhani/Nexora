@@ -18,46 +18,12 @@ from backend.services.fixtures import DEMO_SOURCE, SHARED_SCENARIO_DATE
 
 
 def _fallback_company_news(symbol: str) -> dict[str, Any]:
-    articles: list[dict[str, Any]] = []
-    if symbol in {"HDFCBANK.NS", "ICICIBANK.NS", "SBIN.NS"}:
-        articles.append({
-            "id": 123,
-            "title": "RBI Fictional +25 bps Repo Rate Hike: What It Means for Loans & Bank Stocks",
-            "topic": "interest_rates",
-            "published_at": f"{SHARED_SCENARIO_DATE.isoformat()}T05:30:00Z",
-            "source_name": "SmartMoney Shared Demo Scenario (Member 2 Offline Mock)",
-            "source_url": None,
-            "summary": "Fictional demonstration story illustrating how a 25 bps policy rate rise can raise EMIs on a ₹5,00,000 / 60-month loan from 8.50% to 8.75% and weigh on rate-sensitive banking stocks.",
-            "is_demo": True,
-        })
-    elif symbol == "TECHM.NS":
-        articles.append({
-            "id": 9001,
-            "title": "Fictional Case Study: Telecom Client Deferral Weighs on Tech Mahindra Demo Session",
-            "topic": "stock_market",
-            "published_at": "2026-11-12T03:50:00Z",
-            "source_name": "SmartMoney Demo Mock (Member 2 Offline)",
-            "source_url": None,
-            "summary": "Clearly fictional news item paired with the simulated -9.4% decline on 2026-11-12 for Market Detective testing.",
-            "is_demo": True,
-        })
-    elif symbol == "RELIANCE.NS":
-        articles.append({
-            "id": 9002,
-            "title": "Demo Brief: Diversified Conglomerate Tracks Refining, Telecom, and Retail Trends",
-            "topic": "stock_market",
-            "published_at": "2026-10-21T04:15:00Z",
-            "source_name": "SmartMoney Demo Mock (Member 2 Offline)",
-            "source_url": None,
-            "summary": "Educational placeholder article shown because Member 2 AI & News service is currently unavailable.",
-            "is_demo": True,
-        })
     return {
         "symbol": symbol,
-        "articles": articles,
+        "articles": [],
         "service_status": "fallback_offline",
-        "source": DEMO_SOURCE,
-        "is_demo": True,
+        "source": "offline-empty",
+        "is_demo": False,
     }
 
 

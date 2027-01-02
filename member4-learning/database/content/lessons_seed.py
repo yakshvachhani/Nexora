@@ -42,7 +42,7 @@ LESSONS_DATA = [
     ),
     # 2. Banking
     (
-        "banking", "how-repo-rate-changes-your-emi", "interest_rates", "beginner", 6, "emi", 123,
+        "banking", "how-repo-rate-changes-your-emi", "interest_rates", "beginner", 6, "emi", None,
         "How Repo Rate Changes Affect Your Loan EMI", "रेपो रेट में बदलाव आपकी EMI को कैसे प्रभावित करता है", "રેપો રેટમાં ફેરફાર તમારી EMI ને કેવી રીતે અસર કરે છે",
         "Connect RBI policy announcements directly to floating-rate home and auto EMIs.",
         "When the Reserve Bank of India (RBI) raises the policy repo rate, commercial banks face higher short-term borrowing costs and typically pass those increases to repo-linked lending rates (RLLR/EBLR).\n\nOne percentage point equals 100 basis points (bps). So a 25 bps hike equals +0.25 percentage points. On floating-rate loans, lenders either raise your monthly EMI or extend your remaining tenure.",
@@ -222,7 +222,7 @@ LESSONS_DATA = [
         "If an FD earns 6.5% pre-tax and inflation is 6%, why can real post-tax return be negative?", "After paying income tax on FD interest, the remaining yield falls below 6% inflation."
     ),
     (
-        "economics", "rbi-monetary-policy-and-gdp", "interest_rates", "intermediate", 6, "emi", 123,
+        "economics", "rbi-monetary-policy-and-gdp", "interest_rates", "intermediate", 6, "emi", None,
         "RBI Monetary Policy, Repo vs Reverse Repo, and GDP", "RBI मौद्रिक नीति, रेपो बनाम रिवर्स रेपो और GDP", "RBI નાણાકીય નીતિ, રેપો વિરુદ્ધ રિવર્સ રેપો અને GDP",
         "Understand how central banks balance price stability and economic growth.",
         "The RBI Monetary Policy Committee (MPC) targets CPI inflation around 4% (+/- 2%) while supporting economic growth (GDP). When inflation heats up, raising the repo rate makes borrowing costlier to cool demand.\n\nHigher rates raise loan EMIs and bond yields, while often lifting FD rates for savers with a lag.",
