@@ -1,5 +1,6 @@
 """Security regression tests for the gateway. Supabase and upstreams are faked."""
 
+import base64
 import importlib
 import json
 import sys
@@ -45,6 +46,8 @@ def gw(monkeypatch, tmp_path):
         if path == "/auth/v1/user" and request.method == "GET":
             user = fake.users.get(request.headers.get("authorization", "")[7:])
             return httpx.Response(200 if user else 401, json=user or {})
+        if path == "/auth/v1/recover":
+            return httpx.Response(200, json={})
         if path == "/auth/v1/signup":
             body = json.loads(request.content)
             user = fake._user("uid-new", body["email"], body["data"])
@@ -194,3 +197,31 @@ def test_manage_admin_changes_only_app_metadata():
     with httpx.Client(base_url="http://supabase.test", transport=httpx.MockTransport(handle)) as client:
         manage_admin.run(client, "grant", "A@example.com")
     assert sent == [("/auth/v1/admin/users/uid-a", {"app_metadata": {"roles": manage_admin.ADMIN_ROLES, "role": None}})]
+
+
+def _jwt(method):
+    claims = base64.urlsafe_b64encode(json.dumps({"amr": [{"method": method}]}).encode()).decode().rstrip("=")
+    return f"h.{claims}.s"
+
+
+def test_forgot_password_answers_the_same_for_any_email(gw):
+    url = "/api/v1/core/auth/forgot-password"
+    known = gw.client.post(url, json={"email": "a@example.com"}, headers={"Host": "evil.test"}).json()
+    unknown = gw.client.post(url, json={"email": "nobody@example.com"}).json()
+    assert known == unknown
+    assert gw.paths() == ["/auth/v1/recover"] * 2
+
+
+def test_reset_password_needs_a_recovery_session(gw):
+    url, body = "/api/v1/core/auth/reset-password", {"new_password": "Fresh-Pass-123"}
+    assert gw.client.post(url, json=body).status_code == 401
+    assert gw.client.post(url, json=body, headers={"Authorization": "Bearer forged"}).status_code == 401
+    ordinary = _jwt("password")
+    gw.fake.users[ordinary] = gw.fake.users["tok-a"]
+    assert gw.client.post(url, json=body, headers={"Authorization": f"Bearer {ordinary}"}).status_code == 403
+    assert gw.fake.passwords["a@example.com"] == "OldPass#1"
+    recovery = _jwt("recovery")
+    gw.fake.users[recovery] = gw.fake.users["tok-a"]
+    assert gw.client.post(url, json=body, headers={"Authorization": f"Bearer {recovery}"}).status_code == 200
+    assert gw.fake.passwords["a@example.com"] == "Fresh-Pass-123"
+    assert gw.fake.logouts == [(recovery, "global")]

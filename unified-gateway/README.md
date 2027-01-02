@@ -19,3 +19,4 @@ Local unified gateway connecting **Member 2 (`:8001`)**, **Member 3 (`:8002`)**,
 - Member services have their own demo-auth switches. Outside local development set
   `APP_ENV=production`, `ALLOW_DEMO_AUTH=false`, `DEMO_AUTH_ENABLED=false` and
   `DEMO_AUTH_MODE=false`, and do not expose ports 8001-8003.
+- Password reset: add `<APP_BASE_URL>/login` to **Authentication > URL Configuration > Redirect URLs** in Supabase.

@@ -1,9 +1,12 @@
 """Supabase-Linked Unified Gateway & Auth/Profile Service (Port 8000)."""
 
+import base64
+import json
 import os
 import sqlite3
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+from urllib.parse import quote
 
 import httpx
 from dotenv import load_dotenv
@@ -19,6 +22,8 @@ load_dotenv(SCRATCH_DIR / ".env.gateway")
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
 SUPABASE_PUBLISHABLE_KEY = os.environ.get("SUPABASE_PUBLISHABLE_KEY", "")
 SUPABASE_SECRET_KEY = os.environ.get("SUPABASE_SECRET_KEY", "")
+# Where password-reset emails send people. Never taken from the request's Host header.
+APP_BASE_URL = os.environ.get("APP_BASE_URL", "http://localhost:8000").rstrip("/")
 
 DB_PATH = Path(os.environ.get("GATEWAY_DB_PATH") or SCRATCH_DIR / "gateway_users.db")
 SHELL_PATH = SCRATCH_DIR / "unified_shell.html"
@@ -333,6 +338,62 @@ async def login(payload: LoginRequest):
         "message": "Signed in with Supabase",
         "meta": {},
     }
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=180)
+
+
+class ResetPasswordRequest(BaseModel):
+    new_password: str = Field(..., min_length=8, max_length=72)
+
+
+def _signed_in_by_email_link(token: str) -> bool:
+    """True for sessions opened from an emailed link.
+
+    Call only after Supabase has verified the token; this merely reads its claims.
+    """
+    try:
+        part = token.split(".")[1]
+        claims = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
+        return any(entry.get("method") in {"recovery", "otp", "magiclink"} for entry in claims.get("amr") or [])
+    except (IndexError, ValueError, AttributeError, TypeError):
+        return False
+
+
+@app.post("/api/v1/core/auth/forgot-password")
+async def forgot_password(payload: ForgotPasswordRequest):
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.post(
+                f"{SUPABASE_URL}/auth/v1/recover?redirect_to={quote(APP_BASE_URL + '/login', safe='')}",
+                headers=_public_headers(),
+                json={"email": payload.email.strip().lower()},
+            )
+    except httpx.HTTPError:
+        raise HTTPException(status_code=503, detail={"code": "SUPABASE_UNAVAILABLE", "message": "The account service is unreachable."})
+    if resp.status_code == 429:
+        raise HTTPException(status_code=429, detail={"code": "RATE_LIMITED", "message": "Too many requests. Please wait a few minutes."})
+    if resp.status_code != 200:
+        raise HTTPException(status_code=502, detail={"code": "RESET_EMAIL_FAILED", "message": "The reset email could not be sent right now."})
+    # The same answer whether or not the address has an account.
+    return {"success": True, "data": {}, "message": "If an account exists for that email, a reset link is on its way.", "meta": {}}
+
+
+@app.post("/api/v1/core/auth/reset-password")
+async def reset_password(payload: ResetPasswordRequest, authorization: Optional[str] = Header(default=None)):
+    await _verify_supabase_token(authorization)
+    token = authorization[7:].strip()
+    # An ordinary session must use My Profile, which asks for the current password.
+    if not _signed_in_by_email_link(token):
+        raise HTTPException(status_code=403, detail={"code": "RECOVERY_REQUIRED", "message": "Open the reset link from your email to change the password."})
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        resp = await client.put(f"{SUPABASE_URL}/auth/v1/user", headers=_public_headers(token), json={"password": payload.new_password})
+        if resp.status_code != 200:
+            message = "Password was not changed. Try a different password."
+            raise HTTPException(status_code=400, detail={"code": "RESET_FAILED", "message": message})
+        await client.post(f"{SUPABASE_URL}/auth/v1/logout?scope=global", headers=_public_headers(token))
+    return {"success": True, "data": {}, "message": "Password updated. Sign in with your new password.", "meta": {}}
 
 
 @app.post("/api/v1/core/auth/logout")
