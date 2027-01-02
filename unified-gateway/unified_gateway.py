@@ -11,7 +11,7 @@ from urllib.parse import quote
 import httpx
 from dotenv import load_dotenv
 from fastapi import FastAPI, Header, HTTPException, Request, Response
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field, constr
 
 from my_profile.api import create_profile_router
@@ -542,6 +542,17 @@ async def unknown_api_route(path: str):
             },
         },
     )
+
+
+SHELL_NAV_DIR = Path(__file__).resolve().parent / "shell_nav"
+SHELL_NAV_ASSETS = {"nav.js": "text/javascript", "nav.css": "text/css"}
+
+
+@app.get("/shell-assets/{name}", include_in_schema=False)
+async def shell_asset(name: str):
+    if name not in SHELL_NAV_ASSETS:
+        raise HTTPException(status_code=404, detail="Not found")
+    return FileResponse(SHELL_NAV_DIR / name, media_type=SHELL_NAV_ASSETS[name], headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/{full_path:path}", response_class=HTMLResponse)

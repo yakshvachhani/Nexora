@@ -1,0 +1,497 @@
+/* Sidebar and floating AI Assistant. Colours come from the shell's tokens. */
+
+.sm-nav {
+  width: 250px; flex-shrink: 0; position: sticky; top: 0; height: 100vh; height: 100dvh; z-index: 60;
+  display: flex; flex-direction: column; overflow: hidden; border-right: 1px solid transparent;
+  padding: 14px 10px;
+  transition: width 0.22s ease;
+}
+.sm-nav button { font-family: inherit; cursor: pointer; }
+.sm-nav button:focus-visible, .sm-nav-open:focus-visible, .sm-ai-fab:focus-visible { outline: 2px solid var(--sm-groww-mint); outline-offset: 2px; }
+.sm-nav svg { width: 18px; height: 18px; flex-shrink: 0; }
+
+.sm-nav-head { display: flex; align-items: center; gap: 4px; padding-bottom: 12px; border-bottom: 1px solid transparent; }
+.sm-nav-brand { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 2px 6px; border: none; background: none; text-align: left; border-radius: 10px; }
+.sm-nav-brand-text { min-width: 0; white-space: nowrap; display: grid; }
+.sm-nav-brand-text strong { font-family: "Plus Jakarta Sans", sans-serif; font-size: 16px; }
+.sm-nav-brand-text small { font-size: 11px; }
+.sm-nav-toggle, .sm-nav-close { width: 34px; height: 34px; flex-shrink: 0; display: grid; place-items: center; border: none; border-radius: 9px; background: transparent; }
+.sm-nav-toggle:hover, .sm-nav-close:hover { }
+.sm-nav-close { display: none; }
+
+.sm-nav-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 4px 2px; scrollbar-width: thin; }
+.sm-nav-group-btn {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-top: 8px; padding: 7px 10px; border: none; border-radius: 8px; background: transparent;
+  font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap;
+}
+.sm-nav-group-btn:hover { }
+.sm-nav-group-btn svg { width: 14px; height: 14px; transition: transform 0.22s ease; }
+.sm-nav-group.is-closed .sm-nav-group-btn svg { transform: rotate(-90deg); }
+.sm-nav-group.has-active .sm-nav-group-btn { }
+.sm-nav-group.has-active .sm-nav-group-btn span::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 7px; border-radius: 50%; vertical-align: 1px; }
+
+.sm-nav-group-body { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 0.22s ease, visibility 0.22s; }
+.sm-nav-group-body > div { min-height: 0; overflow: hidden; }
+.sm-nav-group.is-closed .sm-nav-group-body { grid-template-rows: 0fr; visibility: hidden; }
+
+.sm-nav-item {
+  position: relative; width: 100%; min-height: 38px; display: flex; align-items: center; gap: 11px;
+  padding: 8px 11px; border: none; border-radius: 10px; background: transparent; text-align: left;
+  font-size: 13.5px; font-weight: 500; white-space: nowrap;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+.sm-nav-item:focus-visible { outline-offset: -2px; }
+.sm-nav-item:hover { }
+.sm-nav-item.is-active { font-weight: 700; }
+.sm-nav-item.is-active::before { content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0; }
+.sm-nav-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* Icon-only rail */
+.sm-core-layout.is-rail .sm-nav { width: 70px; padding-left: 8px; padding-right: 8px; }
+.sm-core-layout.is-rail .sm-nav-head { flex-direction: column; }
+.sm-core-layout.is-rail .sm-nav-brand { flex: none; padding: 0; }
+.sm-core-layout.is-rail .sm-nav-brand-text,
+.sm-core-layout.is-rail .sm-nav-label { display: none; }
+.sm-core-layout.is-rail .sm-nav-item { justify-content: center; padding-left: 0; padding-right: 0; }
+.sm-core-layout.is-rail .sm-nav-scroll { scrollbar-width: none; }
+/* Group headings become dividers, and every icon stays visible. */
+.sm-core-layout.is-rail .sm-nav-group-btn { height: 1px; margin: 7px 6px; padding: 0; width: auto; display: block; overflow: hidden; visibility: hidden; position: relative; }
+.sm-core-layout.is-rail .sm-nav-group + .sm-nav-group { border-top: 1px solid transparent; }
+.sm-core-layout.is-rail .sm-nav-group.is-closed .sm-nav-group-body { grid-template-rows: 1fr; visibility: visible; }
+
+.sm-nav-tip {
+  position: fixed; z-index: 350; transform: translateY(-50%); pointer-events: none; white-space: nowrap;
+  padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 600;
+}
+
+.sm-nav-backdrop, .sm-nav-open { display: none; }
+
+/* Floating AI Assistant */
+.sm-ai-fab {
+  position: fixed; right: 16px; bottom: 16px; z-index: 210; width: 56px; height: 56px;
+  display: flex; align-items: center; overflow: hidden; padding: 0; border: none; border-radius: 28px; font: 600 14px/1 "Inter", system-ui, sans-serif; cursor: pointer;
+  transition: width 0.22s ease, background-color 0.22s ease, box-shadow 0.22s ease;
+}
+.sm-ai-fab-icon { width: 56px; height: 56px; flex-shrink: 0; display: grid; place-items: center; }
+.sm-ai-fab-icon svg { width: 25px; height: 25px; }
+.sm-ai-fab-text { white-space: nowrap; opacity: 0; transition: opacity 0.18s ease; }
+.sm-ai-fab:focus-visible { width: 164px; }
+.sm-ai-fab:focus-visible .sm-ai-fab-text { opacity: 1; }
+@media (hover: hover) {
+  .sm-ai-fab:hover { width: 164px; }
+  .sm-ai-fab:hover .sm-ai-fab-text { opacity: 1; }
+}
+
+/* The existing chat drawer, opening from the right above the button. */
+.sm-core-chat-drawer { right: 16px; left: auto; bottom: 84px; animation: sm-chat-in 0.22s ease; }
+.sm-core-chat-drawer .sm-ai-chat-panel-compact { height: min(520px, calc(100vh - 104px)); height: min(520px, calc(100dvh - 104px)); }
+@keyframes sm-chat-in { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
+/* Toasts sit under the top bar, clear of the button and the chat. */
+.sm-core-toast-area { left: auto; right: 20px; top: 82px; bottom: auto; }
+/* Keep the end of every page, and the profile save bar, clear of the floating button. */
+.sm-core-content { padding-bottom: 88px; }
+html body .nxp-savebar.is-dirty { bottom: 84px; }
+
+@media (max-width: 900px) {
+  .sm-core-topbar { height: auto; min-height: 70px; flex-wrap: wrap; padding: 10px 16px; }
+  .sm-search-wrap { min-width: 200px; }
+}
+
+/* Mobile: slide-in drawer */
+@media (max-width: 640px) {
+  .sm-nav {
+    position: fixed; left: 0; top: 0; bottom: 0; z-index: 320; width: min(280px, 85vw);
+    transform: translateX(-100%); visibility: hidden;
+    transition: transform 0.22s ease, visibility 0s linear 0.22s;
+  }
+  .sm-core-layout.is-drawer-open .sm-nav { transform: none; visibility: visible; transition: transform 0.22s ease; }
+  .sm-nav-toggle { display: none; }
+  .sm-nav-close { display: grid; }
+  .sm-nav-item { min-height: 44px; }
+  .sm-nav-backdrop { display: block; position: fixed; inset: 0; z-index: 310; opacity: 0; visibility: hidden; transition: opacity 0.22s ease, visibility 0.22s; }
+  .sm-core-layout.is-drawer-open .sm-nav-backdrop { opacity: 1; visibility: visible; }
+  .sm-nav-open { display: grid; place-items: center; width: 40px; height: 40px; flex-shrink: 0; border: 1px solid transparent; border-radius: 10px; cursor: pointer; }
+  .sm-nav-open svg { width: 20px; height: 20px; }
+  .sm-search-wrap { min-width: 0; max-width: none; flex: 1 1 calc(100% - 60px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sm-nav, .sm-nav *, .sm-nav-backdrop, .sm-ai-fab, .sm-ai-fab *, .sm-core-chat-drawer { transition: none !important; animation: none !important; }
+}
+
+/* While the mobile drawer is open: lock the page and keep the button out of reach behind it. */
+html:has(.sm-core-layout.is-drawer-open) { overflow: hidden; }
+.sm-core-layout.is-drawer-open .sm-ai-fab { visibility: hidden; }
+
+/* Phones: comfortable touch targets */
+@media (max-width: 640px) {
+  html body :is(.sm-core-btn, .sm-core-select, .sm-market-btn, .sm-market-select, .sm-market-subnav-btn, .sm-ai-btn,
+    .sm-ai-select, .sm-learn-btn, .sm-filter-pill, .sm-groww-link) { min-height: 40px; }
+  html body .sm-core-toast-area { top: 124px; left: 16px; right: 16px; align-items: flex-end; }
+}
+
+/* Let grid and flex children shrink, so charts and tables follow the screen instead of widening the page. */
+html body #sm-core-mount :is(.sm-market-root, .sm-learn-root) :is(div, section, form) { min-width: 0; }
+html body #sm-core-mount :is(.sm-market-chart-box, .sm-market-chart-sm, .sm-market-chart-md, .sm-learn-chart-box) canvas { max-width: 100%; }
+@media (max-width: 1024px) {
+  html body :is(.sm-market-grid-main, .sm-learn-split) { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  html body #sm-core-mount :is(.sm-ai-root, .sm-market-root, .sm-learn-root) button { min-height: 34px; }
+}
+
+/* Phones: top bar controls on one row, smaller floating button. */
+@media (max-width: 640px) {
+  html body .sm-core-topbar { gap: 10px; }
+  html body .sm-core-controls { width: 100%; flex-wrap: nowrap; justify-content: flex-end; gap: 8px; }
+  html body #sm-user-pill { margin-right: auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; display: block; }
+  html body .sm-ai-fab { width: 50px; height: 50px; right: 12px; bottom: 12px; }
+  html body .sm-ai-fab-icon { width: 50px; height: 50px; }
+  html body .sm-ai-fab:focus-visible { width: 160px; }
+}
+
+/* Figures never shrink below their own width; the labels beside them wrap instead. */
+html body #sm-core-mount .sm-market-root .sm-market-list-row > .sm-market-right { flex-shrink: 0; min-width: max-content; }
+html body #sm-core-mount .sm-market-root .sm-market-list-row > div:not(.sm-market-right) { overflow-wrap: anywhere; }
+html body #sm-core-mount .sm-market-root .sm-market-banner { overflow-wrap: anywhere; }
+html body #sm-core-mount .sm-market-root .sm-market-btn { max-width: 100%; white-space: normal; }
+html body #sm-core-mount .sm-learn-root .sm-learn-kpi-grid { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+
+
+/* ==========================================================================
+   NEXORA GLASS DESIGN SYSTEM
+   1. Tokens  2. Background  3. Glass levels  4. Controls  5. Navigation
+   6. Module specifics  7. Data and charts  8. Depth (3D)  9. Responsive
+   Module pages are themed through their own colour variables, so their files
+   stay untouched. `html body` outranks module stylesheets, which load later.
+   ========================================================================== */
+
+/* 1. Tokens ---------------------------------------------------------------- */
+:root {
+  color-scheme: dark;
+
+  --g-base: #070D1C;
+  --g-cyan: #5EDCF5;
+  --g-blue: #7DB4FF;
+  --g-violet: #B7A5FF;
+  --g-emerald: #34D399;
+  --g-action: linear-gradient(180deg, #0B8255 0%, #076B46 100%);
+  --g-action-hover: #066640;
+  --g-active: linear-gradient(135deg, rgba(37, 99, 235, 0.55), rgba(8, 145, 178, 0.45));
+
+  /* Glass depth levels: surface, raised, overlay */
+  --g-glass-1: linear-gradient(155deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.022) 60%), rgba(17, 28, 52, 0.62);
+  --g-glass-2: linear-gradient(155deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.04) 60%), rgba(23, 37, 68, 0.74);
+  --g-glass-3: linear-gradient(160deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.015) 55%), rgba(13, 22, 42, 0.95);
+  --g-solid: #121D36;
+  --g-well: rgba(8, 15, 31, 0.86);
+  --g-tint: rgba(148, 190, 255, 0.08);
+  --g-line: rgba(148, 190, 255, 0.18);
+  --g-line-strong: rgba(148, 190, 255, 0.34);
+  --g-hi: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  --g-blur: blur(14px) saturate(140%);
+
+  --sm-navy: #101C2C;
+  --sm-emerald-light: #8CE9BE;
+  --sm-shadow: 0 2px 4px rgba(0, 0, 0, 0.22), 0 18px 36px -22px rgba(0, 0, 0, 0.75), var(--g-hi);
+  --sm-shadow-lift: 0 6px 12px rgba(0, 0, 0, 0.28), 0 34px 52px -26px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+
+  --sm-dark-green: #EAF1FF;
+  --sm-primary: var(--g-cyan);
+  --sm-groww-mint: var(--g-cyan);
+  --sm-accent-lime: #8CE9BE;
+  --sm-soft-green: rgba(45, 212, 191, 0.15);
+  --sm-bg: var(--g-tint);
+  --sm-card: var(--g-solid);
+  --sm-text: #F3F7FF;
+  --sm-muted: #A9B8D0;
+  --sm-border: var(--g-line);
+  --sm-positive: #4ADE80;
+  --sm-danger: #FF9393;
+  --sm-warning: #FBBF24;
+}
+
+html body .sm-ai-root {
+  --sm-ai-dark: #EAF1FF; --sm-ai-primary: var(--g-cyan); --sm-ai-lime: #8CE9BE; --sm-ai-soft: rgba(45, 212, 191, 0.15);
+  --sm-ai-bg: var(--g-tint); --sm-ai-card: var(--g-solid); --sm-ai-text: var(--sm-text); --sm-ai-muted: var(--sm-muted);
+  --sm-ai-border: var(--g-line); --sm-ai-pos: var(--sm-positive); --sm-ai-neg: var(--sm-danger); --sm-ai-warn: var(--sm-warning); --sm-ai-info: var(--g-blue);
+}
+html body .sm-market-root {
+  --smm-dark: #EAF1FF; --smm-primary: var(--g-cyan); --smm-accent: #8CE9BE; --smm-soft: rgba(45, 212, 191, 0.15);
+  --smm-bg: var(--g-tint); --smm-card: var(--g-solid); --smm-text: var(--sm-text); --smm-muted: var(--sm-muted); --smm-border: var(--g-line);
+  --smm-pos: var(--sm-positive); --smm-pos-bg: rgba(74, 222, 128, 0.13); --smm-neg: var(--sm-danger); --smm-neg-bg: rgba(248, 113, 113, 0.15);
+  --smm-warn: var(--sm-warning); --smm-warn-bg: rgba(251, 191, 36, 0.14); --smm-info: var(--g-blue); --smm-info-bg: rgba(96, 165, 250, 0.16);
+  --smm-shadow: var(--sm-shadow); color: var(--sm-text); background: transparent;
+}
+html body .sm-learn-root {
+  --sm-dark-green: #EAF1FF; --sm-primary: var(--g-cyan); --sm-accent-lime: #8CE9BE; --sm-soft-green: rgba(45, 212, 191, 0.15);
+  --sm-bg: var(--g-tint); --sm-card: var(--g-solid); --sm-text: #F3F7FF; --sm-muted: #A9B8D0; --sm-border: rgba(148, 190, 255, 0.18);
+  --sm-positive: #4ADE80; --sm-negative: #FF9393; --sm-warning: #FBBF24; --sm-info: #7DB4FF; color: var(--sm-text); background: transparent;
+}
+html body .sm-ai-root { color: var(--sm-text); background: transparent; }
+html body .nxp {
+  --nxp-bg: transparent; --nxp-surface: var(--g-solid); --nxp-raised: var(--g-tint); --nxp-line: var(--g-line); --nxp-line-strong: var(--g-line-strong);
+  --nxp-accent: var(--g-emerald); --nxp-accent-soft: rgba(52, 211, 153, 0.16); color: var(--sm-text); background: transparent;
+}
+
+/* 2. Background: one fixed layer behind every page ------------------------- */
+html { background: var(--g-base); }
+html body { background: transparent; color: var(--sm-text); }
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(55vmax 45vmax at 92% -8%, rgba(34, 211, 238, 0.22), transparent 62%),
+    radial-gradient(60vmax 50vmax at -10% 105%, rgba(139, 92, 246, 0.26), transparent 62%),
+    radial-gradient(50vmax 40vmax at 45% 45%, rgba(37, 99, 235, 0.17), transparent 65%),
+    radial-gradient(35vmax 30vmax at 95% 85%, rgba(16, 185, 129, 0.12), transparent 65%),
+    linear-gradient(160deg, #070D1C 0%, #0A1430 55%, #081022 100%);
+}
+
+/* 3. Glass levels ---------------------------------------------------------- */
+html body :is(.sm-core-card, .sm-index-card, .sm-stock-card, .sm-tool-tile, .sm-news-digest-card, .sm-portfolio-card, .sm-core-auth-card,
+  .sm-ai-card, .sm-ai-chat-panel, .sm-ai-live-bar, .sm-ai-empty, .sm-ai-kpi, .sm-ai-helpline-card, .sm-ai-details, .sm-ai-autocorrect-bar,
+  .sm-market-card, .sm-market-tile, .sm-market-empty, .sm-market-evidence-card, .sm-market-ai-box,
+  .sm-learn-card, .sm-learn-catalog-card, .sm-learn-kpi, .nxp-card, .nxp-savebar) {
+  background: var(--g-glass-1); border: 1px solid var(--g-line); box-shadow: var(--sm-shadow); color: var(--sm-text);
+  -webkit-backdrop-filter: var(--g-blur); backdrop-filter: var(--g-blur);
+}
+html body :is(.sm-core-card, .sm-index-card, .sm-stock-card, .sm-tool-tile, .sm-news-digest-card, .sm-portfolio-card,
+  .sm-ai-card, .sm-market-card, .sm-market-tile, .sm-learn-card, .nxp-card) { border-radius: 16px; }
+html body :is(.sm-index-card, .sm-stock-card, .sm-tool-tile, .sm-market-tile, .sm-ai-card-hover, .sm-learn-catalog-card):hover {
+  background: var(--g-glass-2); border-color: var(--g-cyan); box-shadow: var(--sm-shadow-lift);
+}
+html body .sm-market-tile.sm-market-selected { background: var(--g-active); border-color: var(--g-cyan); }
+html body .sm-core-auth-card { border-radius: 22px; box-shadow: var(--sm-shadow-lift); }
+
+/* Overlays are nearly opaque so nothing behind them competes with their text. */
+html body :is(.sm-core-modal, .sm-ai-modal, .sm-market-modal, .sm-search-dropdown, .sm-market-dropdown, .sm-core-chat-drawer) {
+  background: var(--g-glass-3); border: 1px solid var(--g-line-strong); box-shadow: var(--sm-shadow-lift); color: var(--sm-text);
+}
+html body :is(.sm-core-modal-backdrop, .sm-ai-modal-backdrop, .sm-market-modal-backdrop) {
+  background: rgba(3, 7, 18, 0.68); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+}
+html body .sm-market-card.sm-market-fullscreen { background: var(--g-solid); }
+
+/* 4. Controls -------------------------------------------------------------- */
+html body :is(.sm-core-input, .sm-core-select, .sm-search-input, .sm-ai-input, .sm-ai-select, .sm-ai-textarea, .sm-market-input, .sm-market-select,
+  .sm-market-textarea, .sm-learn-input, .sm-learn-select, .sm-learn-textarea, .nxp input[type="text"], .nxp input[type="email"], .nxp input[type="password"], .nxp select) {
+  background-color: rgba(7, 13, 28, 0.72); border: 1px solid var(--g-line); color: var(--sm-text);
+}
+html body :is(.sm-core-input, .sm-core-select, .sm-search-input, .sm-ai-input, .sm-market-input, .sm-market-select, .sm-learn-input, .sm-learn-select, .nxp input, .nxp select):focus { border-color: var(--g-cyan); box-shadow: 0 0 0 3px rgba(94, 220, 245, 0.18); }
+html body option { background: var(--g-solid); color: var(--sm-text); }
+html body input::placeholder, html body textarea::placeholder { color: var(--sm-muted); opacity: 1; }
+
+/* Secondary buttons and pills: clear glass */
+html body :is(.sm-core-btn-ghost, .sm-core-google-btn, .sm-core-google-acct, .sm-filter-pill, .sm-ai-btn, .sm-ai-tab, .sm-ai-fix-chip, .sm-ai-source-chip,
+  .sm-ai-provider-pill, .sm-ai-kbd, .sm-market-btn, .sm-market-pill, .sm-learn-btn, .sm-learn-tab, .sm-learn-alpha-btn, .sm-learn-option,
+  .nxp-btn, .nxp-option > span, .nxp-pick > span) {
+  background: var(--g-tint); border-color: var(--g-line); color: var(--sm-text);
+}
+html body :is(.sm-core-btn-ghost, .sm-core-google-btn:not(:disabled), .sm-core-google-acct, .sm-filter-pill, .sm-ai-btn, .sm-ai-tab, .sm-market-btn, .sm-market-pill, .sm-learn-btn, .sm-learn-tab, .sm-learn-option, .nxp-btn):hover {
+  background: rgba(148, 190, 255, 0.18); border-color: var(--g-line-strong);
+}
+/* Primary actions */
+html body :is(.sm-core-btn:not(.sm-core-btn-ghost):not(.sm-core-btn-dark), .sm-ai-btn-primary, .sm-market-btn-primary, .sm-learn-btn-primary, .nxp-btn-primary) {
+  background: var(--g-action); border-color: rgba(140, 233, 190, 0.35); color: #FFFFFF; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 8px 18px -10px rgba(16, 185, 129, 0.9);
+}
+html body :is(.sm-core-btn:not(.sm-core-btn-ghost):not(.sm-core-btn-dark), .sm-ai-btn-primary, .sm-market-btn-primary, .sm-learn-btn-primary, .nxp-btn-primary):hover:not(:disabled) { background: var(--g-action-hover); color: #FFFFFF; }
+/* Selected states */
+html body :is(.sm-core-btn-dark, .sm-filter-pill.is-active, .sm-ai-btn-active, .sm-ai-tab.is-active, .sm-market-subnav-btn.sm-market-active, .sm-market-pill.sm-market-active,
+  .sm-market-badge-dark, .sm-market-logo-chip, .sm-learn-tab.is-active, .sm-learn-alpha-btn.is-active, .nxp-tabs button[aria-current="true"],
+  .sm-learn-option.is-selected, .nxp-option input:checked + span, .nxp-pick input:checked + span) {
+  background: var(--g-active); border-color: var(--g-cyan); color: #FFFFFF;
+}
+html body .sm-market-btn-accent { background: #8CE9BE; border-color: #8CE9BE; color: #06281B; }
+html body .sm-market-btn-danger { background: rgba(248, 113, 113, 0.15); border-color: rgba(248, 113, 113, 0.45); color: #FFB0B0; }
+html body .sm-market-subnav-btn:hover:not(.sm-market-active) { background: var(--g-tint); color: #FFFFFF; }
+html body .sm-groww-link { color: var(--g-cyan); }
+html body a { color: var(--g-cyan); }
+html body :is(button, a, input, select, textarea, [tabindex]):focus-visible { outline: 2px solid var(--g-cyan); outline-offset: 2px; }
+
+/* 5. Navigation ------------------------------------------------------------ */
+html body .sm-core-topbar { background: rgba(11, 19, 39, 0.7); border-bottom: 1px solid var(--g-line); box-shadow: 0 12px 30px -22px rgba(0, 0, 0, 0.9); -webkit-backdrop-filter: var(--g-blur); backdrop-filter: var(--g-blur); }
+html body .sm-search-icon { color: var(--sm-muted); }
+html body .sm-search-item:hover, html body .sm-wl-row:hover { background: rgba(148, 190, 255, 0.14); }
+html body .sm-nav {
+  background: radial-gradient(260px 240px at 0% 0%, rgba(94, 220, 245, 0.14), transparent 70%), radial-gradient(240px 260px at 100% 100%, rgba(139, 92, 246, 0.16), transparent 70%), rgba(12, 21, 42, 0.66);
+  border-right: 1px solid var(--g-line); color: #C9D6EC; box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.05), 14px 0 34px -26px rgba(0, 0, 0, 0.95);
+  -webkit-backdrop-filter: var(--g-blur); backdrop-filter: var(--g-blur);
+}
+html body .sm-nav-head { border-bottom-color: var(--g-line); }
+html body .sm-nav-brand-text strong { color: #FFFFFF; }
+html body .sm-nav-brand-text small { color: var(--sm-muted); }
+html body .sm-nav :is(.sm-nav-toggle, .sm-nav-close) { color: #B9C8E0; }
+html body .sm-nav :is(.sm-nav-toggle, .sm-nav-close, .sm-nav-group-btn):hover { background: var(--g-tint); color: #FFFFFF; }
+html body .sm-nav-scroll { scrollbar-color: rgba(148, 190, 255, 0.3) transparent; }
+html body .sm-nav-group-btn { color: #93A6C4; }
+html body .sm-nav-group.has-active .sm-nav-group-btn { color: var(--g-cyan); }
+html body .sm-nav-group.has-active .sm-nav-group-btn span::after { background: var(--g-cyan); }
+html body .sm-nav-item { color: #C9D6EC; }
+html body .sm-nav-item svg { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45)); }
+html body .sm-nav-item:hover { background: rgba(148, 190, 255, 0.14); color: #FFFFFF; }
+html body .sm-nav-item.is-active { background: var(--g-active); color: #FFFFFF; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 1px rgba(94, 220, 245, 0.35), 0 10px 18px -10px rgba(0, 0, 0, 0.85); }
+html body .sm-nav-item.is-active::before { background: var(--g-cyan); box-shadow: 0 0 8px rgba(94, 220, 245, 0.8); }
+html body .sm-core-layout.is-rail .sm-nav-group + .sm-nav-group { border-top-color: var(--g-line); }
+html body .sm-nav-tip { background: var(--g-solid); border: 1px solid var(--g-line-strong); color: #FFFFFF; box-shadow: var(--sm-shadow); }
+html body .sm-nav-open { border: 1px solid var(--g-line); background: var(--g-tint); color: var(--sm-text); }
+html body .sm-nav-backdrop { background: rgba(3, 7, 18, 0.62); }
+html body .sm-core-toast { background: var(--g-solid); border: 1px solid var(--g-line-strong); color: #FFFFFF; }
+html body .sm-core-brand-mark { background: linear-gradient(145deg, #2563EB, #0E7490); color: #FFFFFF; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 8px 14px -8px rgba(37, 99, 235, 0.9); }
+
+/* Assistant button and chat */
+html body .sm-ai-fab { background: var(--g-action); color: #FFFFFF; box-shadow: inset 0 2px 1px rgba(255, 255, 255, 0.28), inset 0 -3px 5px rgba(0, 0, 0, 0.25), 0 0 0 1px rgba(140, 233, 190, 0.4), 0 16px 28px -10px rgba(16, 185, 129, 0.75); }
+html body .sm-ai-fab:focus-visible { background: var(--g-action-hover); }
+@media (hover: hover) { html body .sm-ai-fab:hover { background: var(--g-action-hover); } }
+html body .sm-ai-fab:active { transform: translateY(2px); }
+html body .sm-core-chat-drawer { transform-origin: bottom right; animation: sm-chat-rise 0.22s ease; }
+@keyframes sm-chat-rise { from { opacity: 0; transform: perspective(900px) translateY(14px) rotateX(-7deg); } to { opacity: 1; transform: none; } }
+html body .sm-core-chat-drawer .sm-ai-chat-panel { background: transparent; border: none; box-shadow: none; }
+html body :is(.sm-ai-chat-head, .sm-ai-briefing) { background: linear-gradient(135deg, rgba(37, 99, 235, 0.42), rgba(8, 145, 178, 0.22) 55%, rgba(139, 92, 246, 0.26)), rgba(15, 25, 48, 0.88); color: #FFFFFF; border-color: var(--g-line-strong); box-shadow: var(--g-hi); }
+html body .sm-ai-briefing .sm-ai-h2 { color: #FFFFFF; }
+html body .sm-ai-chat-messages { background: rgba(6, 12, 26, 0.55); }
+html body .sm-ai-msg { box-shadow: 0 8px 14px -10px rgba(0, 0, 0, 0.9); }
+html body .sm-ai-msg-user { background: var(--g-action); color: #FFFFFF; border-bottom-right-radius: 4px; }
+html body .sm-ai-msg-assistant { background: var(--g-glass-2); border: 1px solid var(--g-line); color: var(--sm-text); border-bottom-left-radius: 4px; }
+html body .sm-ai-chat-form { background: transparent; border-top-color: var(--g-line); }
+
+/* Sign-in and registration */
+html body .sm-auth-page { background: transparent; }
+html body .sm-auth-showcase { background-color: rgba(14, 25, 50, 0.6); background-image: linear-gradient(150deg, rgba(37, 99, 235, 0.28), transparent 55%), linear-gradient(330deg, rgba(139, 92, 246, 0.26), transparent 55%); border-right: 1px solid var(--g-line); }
+html body .sm-auth-brand .sm-core-brand-mark { background: linear-gradient(145deg, #2563EB, #0E7490); color: #FFFFFF; }
+html body .sm-auth-pillar { background: var(--g-glass-1); border-color: var(--g-line); -webkit-backdrop-filter: var(--g-blur); backdrop-filter: var(--g-blur); }
+html body .sm-core-tabs { background: rgba(7, 13, 28, 0.6); border-color: var(--g-line); }
+html body .sm-core-tabs::before { background: var(--g-active); }
+html body .sm-core-tab.is-active { color: #FFFFFF; }
+html body .sm-core-error { background: rgba(248, 113, 113, 0.14); border-color: rgba(248, 113, 113, 0.4); color: #FFB0B0; }
+html body .sm-auth-success { background: rgba(74, 222, 128, 0.13); color: #A7F3C5; }
+html body .sm-pass-toggle:hover { background: var(--g-tint); color: #FFFFFF; }
+
+/* 6. Badges, notices and module details ------------------------------------ */
+html body :is(.sm-core-badge, .sm-ai-badge-neutral, .sm-ai-badge-live) { background: rgba(45, 212, 191, 0.15); color: #A5F3E4; border-color: rgba(45, 212, 191, 0.3); }
+html body :is(.sm-badge-pos, .sm-ai-badge-pos, .sm-ai-badge-low) { background: rgba(74, 222, 128, 0.14); color: #86EFAC; border-color: rgba(74, 222, 128, 0.35); }
+html body :is(.sm-badge-neg, .sm-ai-badge-high, .sm-ai-error, .sm-ai-highlight, .sm-market-error, .sm-learn-badge-danger, .sm-learn-banner-error) { background: rgba(248, 113, 113, 0.14); color: #FFB0B0; border-color: rgba(248, 113, 113, 0.38); }
+html body :is(.sm-ai-badge-demo, .sm-ai-badge-medium, .sm-ai-badge-caution, .sm-market-banner-warn, .sm-market-badge-demo, .sm-learn-badge-warn, .sm-learn-banner-warn, .nxp-chip.is-warn) { background: rgba(251, 191, 36, 0.14); color: #FDE08A; border-color: rgba(251, 191, 36, 0.38); }
+html body :is(.sm-ai-badge-info, .sm-ai-badge-official, .sm-learn-badge-info) { background: rgba(96, 165, 250, 0.16); color: #BFDBFE; border-color: rgba(96, 165, 250, 0.38); }
+html body :is(.sm-ai-fact-box, .sm-ai-interp-box, .sm-ai-hypo-box, .sm-ai-pre-preview, .sm-ai-card-thumb, .nxp-note, .nxp-chip, .nxp-avatar, .sm-tool-icon, .sm-stock-logo) { background: var(--g-tint); border-color: var(--g-line); color: var(--sm-text); }
+html body .sm-tool-icon { color: var(--g-cyan); }
+html body .sm-ai-fix-old { color: #FF9393; }
+html body .sm-market-banner:not(.sm-market-banner-warn) { background: rgba(45, 212, 191, 0.12); border-color: rgba(45, 212, 191, 0.32); color: var(--sm-text); }
+html body .sm-market-na { background: var(--g-tint); border-color: var(--g-line-strong); color: var(--sm-muted); }
+html body .sm-market-breadth-bar { background: rgba(148, 190, 255, 0.18); }
+html body .sm-learn-progress-fill { background: linear-gradient(90deg, #2563EB, #22D3EE); }
+html body :is(.sm-ai-skeleton, .sm-market-skeleton, .sm-learn-skeleton) { background: linear-gradient(90deg, rgba(148, 190, 255, 0.08) 25%, rgba(148, 190, 255, 0.18) 50%, rgba(148, 190, 255, 0.08) 75%); background-size: 200% 100%; }
+html body .nxp-tabs button:hover { background: var(--g-tint); color: #FFFFFF; }
+html body .nxp-chip.is-good { background: rgba(52, 211, 153, 0.16); color: #A7F3D0; }
+/* Colours that modules set inline */
+html body :is([style*="#F6F9F7" i], [style*="#F5FBF8" i], [style*="#F0F7F4" i], [style*="#EFF6FF" i], [style*="background: #fff" i]) { background: var(--g-tint) !important; border-color: var(--g-line) !important; }
+html body [style*="color: #152F2D" i] { color: var(--sm-text) !important; }
+html body :is([style*="color: #13765E" i], [style*="color:#13765E" i], [style*="color:#2563EB" i]) { color: var(--g-cyan) !important; }
+html body :is([style*="color:#DC2626" i], [style*="color: #DC2626" i]) { color: var(--sm-danger) !important; }
+
+html body :is(.sm-ai-badge-lime, .sm-learn-badge-lime) { background: rgba(140, 233, 190, 0.16); color: #A7F3D0; border-color: rgba(140, 233, 190, 0.38); }
+html body .sm-learn-badge-lime span { color: #A7F3D0; }
+/* Heat map: the pale "small move" cells become dark tints; strong moves keep their solid colour. */
+html body .sm-market-heat-cell { border-color: var(--g-line); }
+html body .sm-market-heat-cell[style*="#DCFCE7" i] { background: #123A2C !important; color: #A7F3C5 !important; }
+html body .sm-market-heat-cell[style*="#FEE2E2" i] { background: #3D1D2A !important; color: #FFC2C2 !important; }
+html body .sm-market-heat-cell:is([style*="#F1F5F3" i], [style*="#E5ECE8" i]) { background: #1B2948 !important; color: #C9D6EC !important; }
+
+/* 7. Data: tables and charts stay flat and high contrast -------------------- */
+html body :is(.sm-market-table, .sm-ai-table, .sm-learn-table) { background: transparent; color: var(--sm-text); }
+html body :is(.sm-market-table th, .sm-ai-table th, .sm-learn-table th) { background: #182744; color: #C9D6EC; border-color: var(--g-line); }
+html body :is(.sm-market-table td, .sm-ai-table td, .sm-learn-table td) { border-color: rgba(148, 190, 255, 0.12); }
+html body .sm-market-table tbody tr:hover { background: rgba(148, 190, 255, 0.1); }
+html body :is(.sm-market-list-row, .sm-news-item, .sm-wl-row) { border-color: var(--g-line); }
+html body .sm-market-list-row { background: rgba(148, 190, 255, 0.05); }
+html body :is(.sm-market-chart-box, .sm-market-chart-sm, .sm-market-chart-md, .sm-learn-chart-box) { background: var(--g-well); border-radius: 12px; box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--g-line); }
+
+/* 8. Depth (3D) ------------------------------------------------------------ */
+html body :is(.sm-index-card, .sm-stock-card, .sm-tool-tile, .sm-market-tile, .sm-learn-catalog-card) { transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease, background-color 0.2s ease; }
+html body .sm-portfolio-card { border-top: 3px solid var(--g-cyan); box-shadow: 0 8px 0 -4px #17254A, 0 9px 0 -4px var(--g-line-strong), 0 16px 0 -8px #131F3E, 0 17px 0 -8px var(--g-line), var(--sm-shadow-lift); }
+
+.sm-hero {
+  display: grid; grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr); gap: 24px; align-items: center;
+  margin-bottom: 24px; padding: 30px 30px; border-radius: 22px; position: relative; overflow: hidden; isolation: isolate; color: #FFFFFF;
+  background: radial-gradient(520px 320px at 85% -15%, rgba(34, 211, 238, 0.34), transparent 68%), radial-gradient(460px 320px at 35% 130%, rgba(139, 92, 246, 0.34), transparent 68%), rgba(17, 29, 58, 0.72);
+  border: 1px solid var(--g-line-strong);
+  box-shadow: 0 40px 60px -36px rgba(0, 0, 0, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+.sm-hero-eyebrow { margin: 0 0 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 11.5px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--g-cyan); }
+.sm-hero-chip { padding: 3px 9px; border-radius: 999px; background: var(--g-tint); border: 1px solid var(--g-line-strong); color: #E1EAF9; letter-spacing: 0.04em; }
+.sm-hero-title { margin: 0 0 8px; font-family: "Plus Jakarta Sans", sans-serif; font-size: clamp(22px, 2.1vw, 31px); line-height: 1.2; letter-spacing: -0.02em; text-wrap: balance; color: #FFFFFF; }
+.sm-hero-text { margin: 0 0 18px; font-size: 14px; line-height: 1.6; color: #C7D5EE; }
+.sm-hero-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.sm-hero-ghost { padding: 9px 15px; border-radius: 10px; border: 1px solid var(--g-line-strong); background: var(--g-tint); color: #FFFFFF; font: 600 13px "Inter", system-ui, sans-serif; cursor: pointer; transition: background-color 0.18s ease; }
+.sm-hero-ghost:hover { background: rgba(148, 190, 255, 0.22); }
+
+.sm-hero-stage { position: relative; min-width: 0; padding: 38px 26px 46px; perspective: 900px; }
+.sm-hero-floor {
+  position: absolute; left: -14%; right: -14%; bottom: -44px; height: 200px; z-index: -1; pointer-events: none;
+  background-image: repeating-linear-gradient(90deg, rgba(94, 220, 245, 0.42) 0 1px, transparent 1px 38px), repeating-linear-gradient(0deg, rgba(94, 220, 245, 0.42) 0 1px, transparent 1px 26px);
+  transform: perspective(420px) rotateX(64deg); transform-origin: bottom;
+  -webkit-mask-image: linear-gradient(to top, #000 15%, transparent 92%); mask-image: linear-gradient(to top, #000 15%, transparent 92%);
+}
+.sm-hero-layers {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 34px; transform-style: preserve-3d;
+  transform: rotateX(calc(9deg - var(--py, 0) * 12deg)) rotateY(calc(-15deg + var(--px, 0) * 20deg));
+  transition: transform 0.2s ease-out;
+}
+.sm-hero-card {
+  position: relative; min-width: 0; display: grid; gap: 7px; align-content: start; text-align: left; cursor: pointer;
+  padding: 17px 13px; border-radius: 16px; color: #FFFFFF; font-family: "Inter", system-ui, sans-serif;
+  border: 1px solid rgba(190, 219, 255, 0.34);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.05) 55%), rgba(30, 49, 92, 0.86);
+  /* The two offset edges give each card visible thickness. */
+  box-shadow: -3px 4px 0 rgba(94, 142, 220, 0.34), -6px 8px 0 rgba(47, 77, 140, 0.3), -16px 30px 34px -14px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.sm-hero-card:nth-child(1) { transform: translate3d(0, 14px, 0); }
+.sm-hero-card:nth-child(2) { transform: translate3d(0, -18px, 40px); }
+.sm-hero-card:nth-child(3) { transform: translate3d(0, 20px, 16px); }
+.sm-hero-card:hover { box-shadow: -3px 4px 0 rgba(94, 220, 245, 0.55), -6px 8px 0 rgba(47, 119, 160, 0.4), -20px 40px 44px -16px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.4); }
+.sm-hero-card-label { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #C2D3F0; overflow-wrap: anywhere; }
+.sm-hero-card-value { font: 800 clamp(16px, 1.4vw, 22px) "Plus Jakarta Sans", sans-serif; white-space: nowrap; }
+.sm-hero-card-note { font-size: 12px; font-weight: 600; color: #C2D3F0; }
+.sm-hero-card-note.is-up { color: #86EFAC; }
+.sm-hero-card-note.is-down { color: #FFB0B0; }
+
+/* Pointer tilt: desktop with a mouse only, and only on tiles that hold no chart or table */
+@media (hover: hover) and (pointer: fine) and (min-width: 901px) and (prefers-reduced-motion: no-preference) {
+  html:not(.sm-lowfx) body :is(.sm-index-card, .sm-stock-card, .sm-tool-tile, .sm-market-tile, .sm-learn-catalog-card):hover {
+    transform: perspective(600px) rotateX(calc(var(--py, 0) * -14deg)) rotateY(calc(var(--px, 0) * 14deg)) translateY(-6px) scale(1.02);
+  }
+}
+html body :is(.sm-core-btn, .sm-market-btn, .sm-ai-btn, .sm-learn-btn, .nxp-btn, .sm-hero-ghost, .sm-filter-pill):active:not(:disabled) { transform: translateY(1px); }
+html body :is(.sm-core-modal, .sm-ai-modal, .sm-market-modal) { animation: sm-chat-rise 0.2s ease; }
+
+/* 9. Responsive, low power and reduced motion ------------------------------- */
+@media (max-width: 1279px) { .sm-hero { grid-template-columns: minmax(0, 1fr); gap: 8px; } }
+@media (max-width: 900px) {
+  .sm-hero { padding: 22px 18px; }
+  .sm-hero-stage { padding: 24px 12px 30px; }
+  .sm-hero-layers { gap: 22px; transform: rotateX(6deg) rotateY(-9deg); }
+  .sm-hero-card:nth-child(1) { transform: translate3d(0, 6px, 0); }
+  .sm-hero-card:nth-child(2) { transform: translate3d(0, -8px, 30px); }
+  .sm-hero-card:nth-child(3) { transform: translate3d(0, 8px, 12px); }
+}
+/* Phones: stacked cards keep their layered edges, without perspective. Lighter blur. */
+@media (max-width: 640px) {
+  :root { --g-blur: blur(8px); }
+  .sm-hero-stage { padding: 8px 0 8px 6px; perspective: none; }
+  .sm-hero-floor { display: none; }
+  .sm-hero-layers { grid-template-columns: minmax(0, 1fr); gap: 16px; transform: none; }
+  .sm-hero-card:nth-child(n) { transform: none; }
+  .sm-hero-actions > * { min-height: 40px; }
+  html body .sm-core-topbar { background: rgba(11, 19, 39, 0.92); }
+}
+/* Weak hardware: no blur, slightly more opaque glass. The static 3D pose costs nothing and stays. */
+html.sm-lowfx { --g-blur: none; --g-glass-1: rgba(19, 30, 56, 0.9); --g-glass-2: rgba(26, 40, 73, 0.94); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root { --g-glass-1: rgba(19, 30, 56, 0.94); --g-glass-2: rgba(26, 40, 73, 0.96); }
+}
+/* Reduced motion: nothing animates or follows the pointer; depth stays as a still image. */
+@media (prefers-reduced-motion: reduce) {
+  html body *, html body *::before, html body *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+  html body :is(.sm-core-btn, .sm-market-btn, .sm-ai-btn, .sm-learn-btn, .sm-ai-fab):active { transform: none; }
+}

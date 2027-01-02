@@ -40,35 +40,12 @@
 
     /* Shell Layout */
     .sm-core-layout { display: flex; min-height: 100vh; }
-    .sm-core-sidebar {
-      width: 236px; flex-shrink: 0; background: #FFFFFF; color: var(--sm-text);
-      border-right: 1px solid var(--sm-border);
-      display: flex; flex-direction: column; padding: 18px 12px; gap: 3px;
-      position: sticky; top: 0; height: 100vh; overflow-y: auto;
-    }
-    .sm-core-brand {
-      display: flex; align-items: center; gap: 10px; padding: 4px 10px 16px;
-      border-bottom: 1px solid var(--sm-border); margin-bottom: 8px; cursor: pointer;
-    }
     .sm-core-brand-mark {
       width: 34px; height: 34px; border-radius: 10px;
       background: linear-gradient(135deg, #103D36, #00B386);
       color: #FFFFFF; display: grid; place-items: center;
       font-family: "Plus Jakarta Sans", sans-serif; font-weight: 800; font-size: 16px; flex-shrink: 0;
     }
-    .sm-core-nav-group {
-      font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em;
-      color: #849691; padding: 14px 12px 4px; font-weight: 700;
-    }
-    .sm-core-nav-btn {
-      display: flex; align-items: center; gap: 9px; width: 100%; text-align: left;
-      padding: 9px 12px; border-radius: 10px; border: none; background: transparent;
-      color: var(--sm-muted); font-size: 13.5px; font-weight: 500; cursor: pointer;
-      transition: background-color 0.14s ease, color 0.14s ease;
-    }
-    .sm-core-nav-btn:hover { background: var(--sm-bg); color: var(--sm-text); }
-    .sm-core-nav-btn.is-active { background: var(--sm-soft-green); color: var(--sm-dark-green); font-weight: 700; }
-
     .sm-core-main-wrap { flex: 1; min-width: 0; display: flex; flex-direction: column; }
     .sm-core-topbar {
       height: 70px; background: #FFFFFF; border-bottom: 1px solid var(--sm-border);
@@ -284,13 +261,7 @@
       .sm-stock-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media (max-width: 900px) {
-      .sm-core-layout { flex-direction: column; }
-      .sm-core-sidebar { width: 100%; height: auto; position: static; flex-direction: row; flex-wrap: wrap; padding: 12px; }
-      .sm-core-brand { width: 100%; margin-bottom: 4px; }
-      .sm-core-nav-group { display: none; }
-      .sm-core-nav-btn { width: auto; padding: 7px 10px; font-size: 12.5px; }
       .sm-tools-strip { grid-template-columns: 1fr 1fr; }
-      .sm-core-toast-area { left: 16px; }
     }
     @media (max-width: 560px) {
       .sm-stock-cards, .sm-tools-strip { grid-template-columns: 1fr; }
@@ -429,6 +400,7 @@
     }
     @media (prefers-reduced-motion: reduce) { .sm-auth-page *, .sm-auth-page *::before { transition: none !important; animation: none !important; } }
   </style>
+  <link rel="stylesheet" href="/shell-assets/nav.css?v=13" />
 </head>
 <body>
   <div id="sm-app-root"></div>
@@ -475,6 +447,7 @@
     })();
 
     let activeModule = null;
+    let sidebar = null;
     let chatCleanup = null;
     const loadedModules = {};
 
@@ -909,47 +882,15 @@
       if (authNotice) { showAlert(authNotice); authNotice = ""; }
     }
 
-    function ensureShellFrame() {
+    async function ensureShellFrame() {
+      if (document.getElementById("sm-core-mount")) return;
+      const nav = await import("/shell-assets/nav.js?v=7");
       if (document.getElementById("sm-core-mount")) return;
       appRoot.innerHTML = `
         <div class="sm-core-layout">
-          <aside class="sm-core-sidebar" aria-label="SmartMoney Navigation">
-            <div class="sm-core-brand" id="sm-brand-home">
-              <div class="sm-core-brand-mark">S</div>
-              <div>
-                <div style="font-family:'Plus Jakarta Sans',sans-serif;font-weight:800;font-size:16px;color:var(--sm-text);">SmartMoney</div>
-                <div style="font-size:11px;color:var(--sm-muted);">Stocks · News · Learn</div>
-              </div>
-            </div>
-
-            <button class="sm-core-nav-btn" data-nav="/dashboard">Explore Home</button>
-
-            <div class="sm-core-nav-group">Markets</div>
-            <button class="sm-core-nav-btn" data-nav="/markets">Stocks &amp; Indices</button>
-            <button class="sm-core-nav-btn" data-nav="/portfolio">Holdings &amp; Paper Trade</button>
-            <button class="sm-core-nav-btn" data-nav="/watchlist">Watchlist</button>
-            <button class="sm-core-nav-btn" data-nav="/market-detective">Market Detective</button>
-            <button class="sm-core-nav-btn" data-nav="/calendar">Economic Calendar</button>
-
-            <div class="sm-core-nav-group">AI News &amp; Safety</div>
-            <button class="sm-core-nav-btn" data-nav="/news">Financial News</button>
-            <button class="sm-core-nav-btn" data-nav="/impact">My Financial Impact</button>
-            <button class="sm-core-nav-btn" data-nav="/scam-detector">Scam Detector</button>
-            <button class="sm-core-nav-btn" data-nav="/chat">AI Tutor Chat</button>
-
-            <div class="sm-core-nav-group">Tools &amp; Learning</div>
-            <button class="sm-core-nav-btn" data-nav="/calculators">Calculators (27)</button>
-            <button class="sm-core-nav-btn" data-nav="/simulator">What-If &amp; Stress Test</button>
-            <button class="sm-core-nav-btn" data-nav="/learn">Learning Zone</button>
-            <button class="sm-core-nav-btn" data-nav="/quiz">Quizzes &amp; News Quiz</button>
-            <button class="sm-core-nav-btn" data-nav="/knowledge-score">Knowledge Score</button>
-
-            <div class="sm-core-nav-group">Account</div>
-            <button class="sm-core-nav-btn" data-nav="/profile">My Profile</button>
-          </aside>
-
           <div class="sm-core-main-wrap">
             <header class="sm-core-topbar">
+              ${nav.menuButtonHtml}
               <div class="sm-search-wrap">
                 <svg class="sm-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
                 <input id="sm-global-search" class="sm-search-input" type="search" placeholder="Search stocks, calculators, news, lessons..." autocomplete="off" />
@@ -971,7 +912,13 @@
         </div>
       `;
 
-      document.getElementById("sm-brand-home")?.addEventListener("click", () => context.navigate("/dashboard"));
+      const layout = appRoot.querySelector(".sm-core-layout");
+      sidebar = nav.mountSidebar(layout, {
+        onBrand: () => context.navigate("/dashboard"),
+        // One sign-out path: the top bar button, which the profile page also guards.
+        onLogout: () => document.getElementById("sm-core-logout").click(),
+      });
+      nav.mountAssistantButton(layout, chatDrawer, { open: context.openChat, close: context.closeChat });
       document.querySelectorAll("[data-nav]").forEach((btn) => {
         btn.addEventListener("click", () => context.navigate(btn.dataset.nav));
       });
@@ -1051,8 +998,10 @@
         context.apiFetch(`${context.apiBase.market}/portfolio`),
         context.apiFetch(`${context.apiBase.learning}/dashboard?language=${currentLang}`),
       ]);
+      // The user may have opened another page while these were loading.
+      if (classifyRoute(window.location.pathname) !== "dashboard") return;
 
-      const ai = aiRes.status === "fulfilled" ? aiRes.value.data : null;
+      const ai =aiRes.status === "fulfilled" ? aiRes.value.data : null;
       const mkt = mktRes.status === "fulfilled" ? mktRes.value.data : null;
       const port = portRes.status === "fulfilled" ? portRes.value.data : null;
       const lrn = lrnRes.status === "fulfilled" ? lrnRes.value.data : null;
@@ -1080,7 +1029,47 @@
         else if (moverFilter === "losers") movers = losers.slice(0, 4);
         else movers = [...gainers.slice(0, 2), ...losers.slice(0, 2)];
 
+        // Hero figures are the same values shown further down; the scene behind them is decoration only.
+        const lead = indices[0];
+        const leadValue = lead?.price ?? lead?.last_price ?? lead?.value;
+        const leadChange = Number(lead?.percent_change ?? lead?.change_percent ?? lead?.pct_change ?? NaN);
+        const mood = mkt?.sentiment;
+        const simulated = Boolean(lead?.is_demo || mkt?.portfolio?.is_demo || summary.is_demo);
+        const heroCard = (path, label, value, note, tone = "") => `
+          <button type="button" class="sm-hero-card" data-dash-nav="${path}">
+            <span class="sm-hero-card-label">${escapeHtml(label)}</span>
+            <span class="sm-hero-card-value sm-num">${escapeHtml(value)}</span>
+            <span class="sm-hero-card-note sm-num ${tone}">${escapeHtml(note)}</span>
+          </button>`;
+
         mountEl.innerHTML = `
+          <section class="sm-hero" aria-label="Market snapshot">
+            <div class="sm-hero-copy">
+              <p class="sm-hero-eyebrow">NSE &amp; BSE intelligence${simulated ? ' <span class="sm-hero-chip">Simulated data</span>' : ""}</p>
+              <h1 class="sm-hero-title">Read the market with clarity</h1>
+              <p class="sm-hero-text">Indices, movers, news impact and paper trading in one place.</p>
+              <div class="sm-hero-actions">
+                <button type="button" class="sm-core-btn" data-dash-nav="/markets">Explore markets</button>
+                <button type="button" class="sm-hero-ghost" data-dash-nav="/market-detective">Market Detective</button>
+              </div>
+            </div>
+            <div class="sm-hero-stage">
+              <div class="sm-hero-floor" aria-hidden="true"></div>
+              <div class="sm-hero-layers">
+                ${lead && leadValue != null
+                  ? heroCard("/markets", lead.short_name || lead.name || lead.symbol, formatINR(leadValue),
+                      Number.isFinite(leadChange) ? `${leadChange >= 0 ? "+" : ""}${leadChange.toFixed(2)}% on the day` : "Change unavailable",
+                      !Number.isFinite(leadChange) ? "" : leadChange >= 0 ? "is-up" : "is-down")
+                  : heroCard("/markets", "Markets", "—", "Open Markets for indices")}
+                ${heroCard("/portfolio", "Paper portfolio", totalEquity !== null ? formatINR(totalEquity) : "—",
+                  totalEquity !== null ? `P&L ${Number(totalPnl) >= 0 ? "+" : ""}${formatINR(totalPnl)}` : "Open your portfolio",
+                  totalEquity === null || Number(totalPnl) === 0 ? "" : Number(totalPnl) > 0 ? "is-up" : "is-down")}
+                ${mood && mood.score != null
+                  ? heroCard("/markets", "Market breadth", `${mood.score} / 100`, mood.label || "")
+                  : heroCard("/learn", "Learning zone", "Learn", "Lessons and quizzes")}
+              </div>
+            </div>
+          </section>
           <div class="sm-groww-grid">
             <div>
               <div class="sm-groww-section-head">
@@ -1094,7 +1083,7 @@
                     ? indices
                         .map((idx) => {
                           const val = idx.price ?? idx.last_price ?? idx.value;
-                          const chg = Number(idx.change_percent ?? idx.pct_change ?? 0);
+                          const chg = Number(idx.percent_change ?? idx.change_percent ?? idx.pct_change ?? 0);
                           const isUp = chg >= 0;
                           return `
                           <div class="sm-index-card" data-dash-nav="${idx.symbol ? `/stocks/${encodeURIComponent(idx.symbol)}` : "/markets"}">
@@ -1131,7 +1120,7 @@
                           const sym = st.symbol || "STOCK";
                           const initials = sym.replace(/\.(NS|BO)$/i, "").slice(0, 2).toUpperCase();
                           const price = st.price ?? st.last_price ?? st.current_price;
-                          const chg = Number(st.change_percent ?? st.pct_change ?? 0);
+                          const chg = Number(st.percent_change ?? st.change_percent ?? st.pct_change ?? 0);
                           const isUp = chg >= 0;
                           return `
                           <div class="sm-stock-card" data-dash-nav="/stocks/${encodeURIComponent(sym)}">
@@ -1273,7 +1262,7 @@
                   watchlist.length
                     ? watchlist
                         .map((w) => {
-                          const chg = Number(w.change_percent ?? 0);
+                          const chg = Number(w.percent_change ?? w.change_percent ?? 0);
                           return `
                           <div class="sm-wl-row" data-dash-nav="/stocks/${encodeURIComponent(w.symbol)}">
                             <div><strong style="font-size:13px;">${escapeHtml(w.symbol)}</strong><div style="font-size:11.5px;color:var(--sm-muted);">${escapeHtml(w.name || "")}</div></div>
@@ -1338,13 +1327,9 @@
         window.history.replaceState({}, "", "/dashboard");
       }
 
-      ensureShellFrame();
+      await ensureShellFrame();
       document.getElementById("sm-user-pill").textContent = `${currentUser.name} · ${currentUser.city}`;
-      document.querySelectorAll("[data-nav]").forEach((btn) => {
-        const navPath = btn.dataset.nav;
-        const active = pathname === navPath || (navPath !== "/dashboard" && pathname.startsWith(navPath + "/"));
-        btn.classList.toggle("is-active", active);
-      });
+      sidebar.setActive(window.location.pathname);
 
       const mountEl = document.getElementById("sm-core-mount");
       if (activeModule && typeof activeModule.unmount === "function") {
