@@ -54,6 +54,7 @@ const GROUPS = [
   ] },
   { id: "account", title: "Account", items: [
     ["/profile", "My Profile", "user"],
+    ["/legal", "Legal Policy", "shield"],
     [null, "Logout", "logout"],
   ] },
 ];

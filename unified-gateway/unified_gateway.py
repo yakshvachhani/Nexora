@@ -27,6 +27,13 @@ APP_BASE_URL = os.environ.get("APP_BASE_URL", "http://localhost:8000").rstrip("/
 
 DB_PATH = Path(os.environ.get("GATEWAY_DB_PATH") or SCRATCH_DIR / "gateway_users.db")
 SHELL_PATH = SCRATCH_DIR / "unified_shell.html"
+LEGAL_DIR = SCRATCH_DIR / "legal"
+
+LEGAL_ASSETS = {
+    "policy.css": "text/css",
+    "policy.js": "text/javascript",
+    "SmartMoney_Legal_Policy_Continuous.pdf": "application/pdf",
+}
 
 UPSTREAMS = {
     "ai": "http://127.0.0.1:8001",
@@ -553,6 +560,14 @@ async def shell_asset(name: str):
     if name not in SHELL_NAV_ASSETS:
         raise HTTPException(status_code=404, detail="Not found")
     return FileResponse(SHELL_NAV_DIR / name, media_type=SHELL_NAV_ASSETS[name], headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/legal-assets/{asset_path:path}", include_in_schema=False)
+async def serve_legal_asset(asset_path: str):
+    media_type = LEGAL_ASSETS.get(asset_path)
+    if not media_type:
+        raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "Legal asset not found."})
+    return FileResponse(LEGAL_DIR / asset_path, media_type=media_type, headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/{full_path:path}", response_class=HTMLResponse)

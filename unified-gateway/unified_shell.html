@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="/modules/ai/module.css?v=3" />
   <link rel="stylesheet" href="/modules/market/module.css" />
   <link rel="stylesheet" href="/modules/learning/module.css" />
+  <link rel="stylesheet" href="/legal-assets/policy.css" />
   <style>
     :root {
       --sm-dark-green: #103D36;
@@ -690,7 +691,7 @@
               </form>
 
               <button type="button" class="sm-auth-link sm-auth-back" id="sm-auth-back" data-view="login">Back to Sign In</button>
-              <p class="sm-auth-legal">SmartMoney is for education only and is not investment advice.</p>
+              <p class="sm-auth-legal">SmartMoney is for education only and is not investment advice.<br /><button type="button" class="sm-auth-link" id="sm-auth-policy-link">Legal Policy</button> · <button type="button" class="sm-auth-link" id="sm-auth-privacy-link">Privacy Policy</button></p>
             </div>
           </main>
         </div>
@@ -878,6 +879,8 @@
         window.location.href = `${authConfig.supabase_url}/auth/v1/authorize?provider=google&redirect_to=${redirectTo}`;
       });
 
+      $("#sm-auth-policy-link")?.addEventListener("click", () => context.navigate("/legal"));
+      $("#sm-auth-privacy-link")?.addEventListener("click", () => context.navigate("/legal#sec-10"));
       show(view);
       if (authNotice) { showAlert(authNotice); authNotice = ""; }
     }
@@ -908,6 +911,16 @@
               </div>
             </header>
             <main id="sm-core-mount" class="sm-core-content"></main>
+            <footer style="margin-top:auto;border-top:1px solid var(--sm-border);padding:16px 28px;font-size:12px;color:var(--sm-muted);">
+              <div style="max-width:1360px;margin:0 auto;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 18px;">
+                <span>Educational platform only · Virtual trading uses simulated funds.</span>
+                <nav aria-label="Legal links" style="display:flex;flex-wrap:wrap;gap:8px 16px;">
+                  <button type="button" data-footer-nav="/legal" style="background:none;border:none;padding:0;font:inherit;color:var(--sm-groww-mint);cursor:pointer;font-weight:600;">Legal Policy</button>
+                  <button type="button" data-footer-nav="/legal#sec-10" style="background:none;border:none;padding:0;font:inherit;color:var(--sm-muted);cursor:pointer;">Privacy Policy</button>
+                  <a href="/legal-assets/SmartMoney_Legal_Policy_Continuous.pdf" target="_blank" rel="noopener" style="color:var(--sm-muted);text-decoration:none;">PDF</a>
+                </nav>
+              </div>
+            </footer>
           </div>
         </div>
       `;
@@ -921,6 +934,9 @@
       nav.mountAssistantButton(layout, chatDrawer, { open: context.openChat, close: context.closeChat });
       document.querySelectorAll("[data-nav]").forEach((btn) => {
         btn.addEventListener("click", () => context.navigate(btn.dataset.nav));
+      });
+      document.querySelectorAll("[data-footer-nav]").forEach((btn) => {
+        btn.addEventListener("click", () => context.navigate(btn.dataset.footerNav));
       });
       document.getElementById("sm-user-pill")?.addEventListener("click", () => context.navigate("/profile"));
 
@@ -981,6 +997,7 @@
 
     function classifyRoute(pathname) {
       if (pathname === "/login" || pathname === "/register") return "auth";
+      if (/^\/(legal|privacy-policy|terms|terms-and-conditions)(\/|$)/.test(pathname)) return "legal";
       if (pathname === "/profile" || pathname === "/settings") return "profile";
       if (pathname === "/" || pathname === "/dashboard") return "dashboard";
       if (/^\/(news|impact|chat|scam-detector)(\/|$)/.test(pathname)) return "ai";
@@ -1311,11 +1328,31 @@
       }
     }
 
+    // The Legal Policy page lives in legal/policy.js (from SmartMoney_Legal_Policy_Continuous.pdf).
+    async function renderLegalPage(mountEl, isPublic = false) {
+      try {
+        const mod = await import("/legal-assets/policy.js");
+        if (classifyRoute(window.location.pathname) !== "legal") return;
+        activeModule = mod;
+        mod.mount(mountEl, context, { isPublic });
+      } catch (err) {
+        mountEl.innerHTML = `<div class="sm-core-card"><strong>Failed to load Legal Policy:</strong> ${escapeHtml(err.message)}</div>`;
+      }
+    }
+
     async function renderApp() {
       const pathname = window.location.pathname || "/";
       const target = classifyRoute(pathname);
 
       if (!currentUser) {
+        if (target === "legal") {
+          if (activeModule && typeof activeModule.unmount === "function") {
+            try { activeModule.unmount(); } catch {}
+            activeModule = null;
+          }
+          await renderLegalPage(appRoot, true);
+          return;
+        }
         if (target !== "auth") {
           window.history.replaceState({}, "", "/login");
         }
@@ -1344,6 +1381,10 @@
       }
       if (effTarget === "profile") {
         renderProfilePage(mountEl);
+        return;
+      }
+      if (effTarget === "legal") {
+        renderLegalPage(mountEl, false);
         return;
       }
 
