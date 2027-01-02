@@ -10,3 +10,12 @@ Local unified gateway connecting **Member 2 (`:8001`)**, **Member 3 (`:8002`)**,
    uvicorn unified_gateway:app --host 127.0.0.1 --port 8000
    ```
 4. Open `http://localhost:8000` in your browser.
+
+## Security setup
+- In Supabase, turn on **Authentication > Email > Confirm email**.
+- Administrator rights come only from `app_metadata`. Grant them with
+  `python scripts/manage_admin.py grant someone@example.com`.
+- Google sign-in needs the Google provider enabled in Supabase. There is no demo fallback.
+- Member services have their own demo-auth switches. Outside local development set
+  `APP_ENV=production`, `ALLOW_DEMO_AUTH=false`, `DEMO_AUTH_ENABLED=false` and
+  `DEMO_AUTH_MODE=false`, and do not expose ports 8001-8003.
